@@ -68,6 +68,34 @@ def _compute_dashboard(form: FeedbackForm, submissions: list[FeedbackFormSubmiss
     }
 
 
+async def _active_forms_for_user(db: DbSession, user: CurrentUser) -> list[dict]:
+    submitted_ids: set[UUID] = set()
+    if user.employee_id:
+        submitted = await db.execute(
+            select(FeedbackFormSubmission.form_id).where(
+                FeedbackFormSubmission.employee_id == user.employee_id
+            )
+        )
+        submitted_ids = {row[0] for row in submitted.all()}
+
+    result = await db.execute(
+        select(FeedbackForm)
+        .where(
+            FeedbackForm.organization_id == user.organization_id,
+            FeedbackForm.is_active.is_(True),
+        )
+        .order_by(FeedbackForm.created_at.desc())
+    )
+    forms = result.scalars().all()
+    items = []
+    for form in forms:
+        out = _form_out(form)
+        if user.employee_id:
+            out["already_submitted"] = form.id in submitted_ids
+        items.append(out)
+    return items
+
+
 @router.post("")
 async def create_form(
     body: FeedbackFormCreate,
@@ -174,25 +202,14 @@ async def list_forms(
     if not user.employee_id:
         raise ForbiddenError("Employee profile required")
 
-    submitted = await db.execute(
-        select(FeedbackFormSubmission.form_id).where(
-            FeedbackFormSubmission.employee_id == user.employee_id
-        )
-    )
-    submitted_ids = {row[0] for row in submitted.all()}
+    items = await _active_forms_for_user(db, user)
+    return APIResponse(data=items)
 
-    result = await db.execute(
-        select(FeedbackForm).where(
-            FeedbackForm.organization_id == user.organization_id,
-            FeedbackForm.is_active.is_(True),
-        ).order_by(FeedbackForm.created_at.desc())
-    )
-    forms = result.scalars().all()
-    items = []
-    for form in forms:
-        out = _form_out(form)
-        out["already_submitted"] = form.id in submitted_ids
-        items.append(out)
+
+@router.get("/available")
+async def list_available_forms(db: DbSession, user: CurrentUserDep):
+    """Active forms for the feedback tab — same list for employees and HR users."""
+    items = await _active_forms_for_user(db, user)
     return APIResponse(data=items)
 
 

@@ -321,7 +321,17 @@ export const feedbackFormsApi = {
     const data = await apiRequest<FeedbackFormPage>(`/feedback-forms?page=${page}&limit=${limit}`);
     return { ...data, items: data?.items ?? [] };
   },
-  listActive: () => apiRequest<FeedbackFormRecord[]>('/feedback-forms'),
+  listActive: async () => {
+    try {
+      const data = await apiRequest<FeedbackFormRecord[]>('/feedback-forms/available');
+      return Array.isArray(data) ? data : [];
+    } catch {
+      // Older API: HR GET /feedback-forms returns { items } instead of an array.
+      const data = await apiRequest<FeedbackFormRecord[] | FeedbackFormPage>('/feedback-forms');
+      if (Array.isArray(data)) return data;
+      return (data?.items ?? []).filter((f) => f.is_active);
+    }
+  },
   get: (id: string) => apiRequest<FeedbackFormRecord>(`/feedback-forms/${id}`),
   create: (payload: { title: string; description?: string; questions: FeedbackQuestion[] }) =>
     apiRequest<FeedbackFormRecord>('/feedback-forms', { method: 'POST', body: payload }),

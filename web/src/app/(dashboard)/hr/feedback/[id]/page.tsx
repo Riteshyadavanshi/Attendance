@@ -1,10 +1,11 @@
 'use client';
 
-import { FileEdit, Lock, Trash2 } from 'lucide-react';
+import { BarChart3, FileDown, FileEdit, LayoutList, Lock, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 
+import { FeedbackQuestionChart } from '@/components/feedback/FeedbackQuestionChart';
 import { HrGuard } from '@/components/layout/HrGuard';
 import { BackLink, PageHeader, PageSection } from '@/components/layout/page';
 import { Badge } from '@/components/ui/badge';
@@ -15,6 +16,11 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/components/ui/toast';
 import {
+  exportFeedbackCsv,
+  exportFeedbackPdf,
+  fetchAllFeedbackResponses,
+} from '@/lib/feedbackExport';
+import {
   feedbackFormsApi,
   type FeedbackFormDashboard,
   type FeedbackFormRecord,
@@ -22,18 +28,21 @@ import {
   type FeedbackSubmission,
 } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
+import { cn } from '@/lib/utils';
+
+type AnalyticsView = 'graph' | 'summary';
 
 function RatingStat({ q }: { q: FeedbackQuestionStat }) {
   const dist = q.distribution ?? {};
   const max = Math.max(1, ...Object.values(dist));
   return (
-    <div className="space-y-2">
+    <div className="flex flex-col gap-2">
       {q.average != null && (
         <p className="text-2xl font-extrabold text-primary">
           {q.average.toFixed(1)} <span className="text-sm font-medium text-muted-foreground">avg</span>
         </p>
       )}
-      <div className="space-y-1.5">
+      <div className="flex flex-col gap-1.5">
         {[5, 4, 3, 2, 1].map((n) => {
           const count = dist[String(n)] ?? 0;
           return (
@@ -55,7 +64,7 @@ function ChoiceStat({ q }: { q: FeedbackQuestionStat }) {
   const counts = q.option_counts ?? {};
   const max = Math.max(1, ...Object.values(counts));
   return (
-    <div className="space-y-1.5">
+    <div className="flex flex-col gap-1.5">
       {Object.entries(counts).map(([opt, count]) => (
         <div key={opt} className="text-xs">
           <div className="mb-0.5 flex justify-between">
@@ -76,12 +85,45 @@ function TextStat({ q }: { q: FeedbackQuestionStat }) {
     return <p className="text-sm text-muted-foreground">No text answers yet.</p>;
   }
   return (
-    <div className="space-y-1.5">
+    <div className="flex flex-col gap-1.5">
       {q.recent_texts.map((t, i) => (
         <p key={i} className="rounded-lg bg-muted/60 px-3 py-2 text-sm text-foreground">
           “{t}”
         </p>
       ))}
+    </div>
+  );
+}
+
+function ViewToggle({
+  value,
+  onChange,
+}: {
+  value: AnalyticsView;
+  onChange: (v: AnalyticsView) => void;
+}) {
+  return (
+    <div className="inline-flex rounded-lg border border-border bg-muted/40 p-1">
+      <button
+        type="button"
+        onClick={() => onChange('graph')}
+        className={cn(
+          'inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition',
+          value === 'graph' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
+        )}
+      >
+        <BarChart3 className="h-4 w-4" /> Graphs
+      </button>
+      <button
+        type="button"
+        onClick={() => onChange('summary')}
+        className={cn(
+          'inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition',
+          value === 'summary' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
+        )}
+      >
+        <LayoutList className="h-4 w-4" /> Summary
+      </button>
     </div>
   );
 }
@@ -97,6 +139,8 @@ export default function FeedbackDetailPage() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [togglingActive, setTogglingActive] = useState(false);
+  const [analyticsView, setAnalyticsView] = useState<AnalyticsView>('graph');
+  const [exporting, setExporting] = useState<'csv' | 'pdf' | null>(null);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -148,6 +192,29 @@ export default function FeedbackDetailPage() {
     }
   };
 
+  const runExport = async (format: 'csv' | 'pdf') => {
+    if (!dashboard) return;
+    setExporting(format);
+    try {
+      const all = await fetchAllFeedbackResponses(id);
+      if (all.length === 0) {
+        toast.warning('No responses to export yet.');
+        return;
+      }
+      if (format === 'csv') {
+        exportFeedbackCsv(dashboard, all);
+        toast.success('CSV downloaded.');
+      } else {
+        exportFeedbackPdf(dashboard, all);
+        toast.success('PDF downloaded.');
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Export failed');
+    } finally {
+      setExporting(null);
+    }
+  };
+
   return (
     <HrGuard>
       <>
@@ -163,7 +230,9 @@ export default function FeedbackDetailPage() {
             </div>
           </div>
         ) : !dashboard ? (
-          <Card><p className="text-sm text-destructive">Form not found.</p></Card>
+          <Card>
+            <p className="text-sm text-destructive">Form not found.</p>
+          </Card>
         ) : (
           <>
             <PageHeader
@@ -180,6 +249,24 @@ export default function FeedbackDetailPage() {
               }
               actions={
                 <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => runExport('csv')}
+                    disabled={exporting !== null || dashboard.total_responses === 0}
+                  >
+                    <FileDown className="h-4 w-4" />
+                    {exporting === 'csv' ? 'Exporting…' : 'CSV'}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => runExport('pdf')}
+                    disabled={exporting !== null || dashboard.total_responses === 0}
+                  >
+                    <FileDown className="h-4 w-4" />
+                    {exporting === 'pdf' ? 'Exporting…' : 'PDF'}
+                  </Button>
                   {form && (
                     <label className="flex items-center gap-2 text-sm text-muted-foreground">
                       Open
@@ -211,6 +298,13 @@ export default function FeedbackDetailPage() {
               }
             />
 
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Response analytics
+              </h2>
+              <ViewToggle value={analyticsView} onChange={setAnalyticsView} />
+            </div>
+
             <div className="grid gap-3 sm:grid-cols-2">
               {dashboard.questions.map((q) => (
                 <Card key={q.id} className="flex flex-col gap-3">
@@ -218,9 +312,15 @@ export default function FeedbackDetailPage() {
                     <p className="font-semibold text-foreground">{q.label}</p>
                     <Badge tone="muted">{q.type}</Badge>
                   </div>
-                  {q.type === 'rating' && <RatingStat q={q} />}
-                  {q.type === 'choice' && <ChoiceStat q={q} />}
-                  {q.type === 'text' && <TextStat q={q} />}
+                  {analyticsView === 'graph' ? (
+                    <FeedbackQuestionChart question={q} />
+                  ) : (
+                    <>
+                      {q.type === 'rating' && <RatingStat q={q} />}
+                      {q.type === 'choice' && <ChoiceStat q={q} />}
+                      {q.type === 'text' && <TextStat q={q} />}
+                    </>
+                  )}
                 </Card>
               ))}
             </div>
@@ -234,13 +334,13 @@ export default function FeedbackDetailPage() {
                 <div className="flex flex-col gap-2">
                   {responses.map((r) => (
                     <Card key={r.id}>
-                      <div className="flex items-center justify-between">
+                      <div className="flex items-center justify-between gap-3">
                         <p className="font-semibold text-foreground">{r.employee_name ?? 'Anonymous'}</p>
-                        <p className="text-xs text-muted-foreground">
+                        <p className="shrink-0 text-xs text-muted-foreground">
                           {r.submitted_at ? formatDateTime(r.submitted_at) : ''}
                         </p>
                       </div>
-                      <dl className="mt-2 space-y-1">
+                      <dl className="mt-2 flex flex-col gap-1">
                         {dashboard.questions.map((q) => (
                           <div key={q.id} className="flex gap-2 text-sm">
                             <dt className="text-muted-foreground">{q.label}:</dt>

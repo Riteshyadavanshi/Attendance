@@ -8,19 +8,24 @@ import { PageHeader } from '@/components/layout/page';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useToast } from '@/components/ui/toast';
 import { feedbackFormsApi, type FeedbackFormRecord } from '@/lib/api';
 
 export default function FeedbackListPage() {
+  const toast = useToast();
   const [forms, setForms] = useState<FeedbackFormRecord[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     feedbackFormsApi
       .listActive()
-      .then((d) => setForms(Array.isArray(d) ? d : []))
-      .catch(() => setForms([]))
+      .then(setForms)
+      .catch((err) => {
+        setForms([]);
+        toast.error(err instanceof Error ? err.message : 'Could not load feedback forms');
+      })
       .finally(() => setLoading(false));
-  }, []);
+  }, [toast]);
 
   return (
     <>
@@ -37,8 +42,10 @@ export default function FeedbackListPage() {
           <span className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
             <ClipboardList className="h-6 w-6" />
           </span>
-          <p className="font-semibold text-foreground">No active forms</p>
-          <p className="text-sm text-muted-foreground">You&apos;re all caught up.</p>
+          <p className="font-semibold text-foreground">No open feedback forms</p>
+          <p className="text-sm text-muted-foreground">
+            HR can publish forms from the HR dashboard. Closed forms are hidden here.
+          </p>
         </Card>
       ) : (
         <div className="flex flex-col gap-2">
