@@ -14,17 +14,23 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { FormField, Input, Select, Textarea } from '@/components/ui/input';
+import { Card, CardContent } from '@/components/ui/card';
+import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { IconTooltip } from '@/components/ui/icon-tooltip';
+import { OptionSelect } from '@/components/ui/option-select';
+import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
+import { Textarea } from '@/components/ui/textarea';
 import type { FeedbackQuestion } from '@/lib/api';
 import { cn } from '@/lib/utils';
 
 type QType = FeedbackQuestion['type'];
 
-const TYPE_META: Record<QType, { label: string; icon: React.ComponentType<{ className?: string }>; hint: string }> = {
+const TYPE_META: Record<QType, { label: string; icon: React.ComponentType; hint: string }> = {
   rating: { label: 'Rating (1–5)', icon: Star, hint: 'Star scale from 1 to 5' },
   text: { label: 'Short / long text', icon: Type, hint: 'Free text answer' },
   choice: { label: 'Multiple choice', icon: ListChecks, hint: 'Pick one option' },
@@ -51,7 +57,7 @@ function QuestionPreview({ question }: { question: FeedbackQuestion }) {
     return (
       <div className="flex gap-1.5">
         {[1, 2, 3, 4, 5].map((n) => (
-          <Star key={n} className="h-5 w-5 text-muted-foreground/50" />
+          <Star key={n} className="size-5 text-muted-foreground/50" />
         ))}
       </div>
     );
@@ -60,10 +66,10 @@ function QuestionPreview({ question }: { question: FeedbackQuestion }) {
     return <div className="h-9 w-full rounded-lg border border-dashed border-border bg-muted/40" />;
   }
   return (
-    <div className="space-y-1.5">
+    <div className="flex flex-col gap-1.5">
       {(question.options ?? []).map((opt, i) => (
         <div key={i} className="flex items-center gap-2 text-sm text-muted-foreground">
-          <CircleDot className="h-4 w-4" /> {opt || `Option ${i + 1}`}
+          <CircleDot /> {opt || `Option ${i + 1}`}
         </div>
       ))}
     </div>
@@ -107,107 +113,95 @@ function QuestionEditor({
     onChange({ options: (question.options ?? []).filter((_, idx) => idx !== i) });
 
   return (
-    <Card className="flex flex-col gap-4 border-l-4 border-l-primary/70">
-      <div className="flex items-center gap-2">
-        <GripVertical className="h-4 w-4 text-muted-foreground" />
-        <Badge tone="primary">
-          <Meta.icon className="h-3 w-3" /> Q{index + 1}
-        </Badge>
-        <span className="text-xs text-muted-foreground">{Meta.hint}</span>
-        <div className="ml-auto flex items-center gap-1">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={() => onMove(-1)}
-            disabled={index === 0}
-            aria-label="Move up"
-          >
-            <ArrowUp className="h-4 w-4" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={() => onMove(1)}
-            disabled={index === total - 1}
-            aria-label="Move down"
-          >
-            <ArrowDown className="h-4 w-4" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={onRemove}
-            disabled={total === 1}
-            aria-label="Delete question"
-            className="text-destructive hover:bg-destructive/10"
-          >
-            <Trash2 className="h-4 w-4" />
-          </Button>
-        </div>
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-[1fr_200px]">
-        <FormField label="Question">
-          <Input
-            value={question.label}
-            placeholder="e.g. How satisfied were you?"
-            onChange={(e) => onChange({ label: e.target.value })}
-          />
-        </FormField>
-        <FormField label="Type">
-          <Select value={question.type} onChange={(e) => setType(e.target.value as QType)}>
-            {(Object.keys(TYPE_META) as QType[]).map((t) => (
-              <option key={t} value={t}>
-                {TYPE_META[t].label}
-              </option>
-            ))}
-          </Select>
-        </FormField>
-      </div>
-
-      {question.type === 'choice' && (
-        <FormField label="Options">
-          <div className="flex flex-col gap-2">
-            {(question.options ?? []).map((opt, i) => (
-              <div key={i} className="flex items-center gap-2">
-                <CircleDot className="h-4 w-4 shrink-0 text-muted-foreground" />
-                <Input value={opt} onChange={(e) => updateOption(i, e.target.value)} />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => removeOption(i)}
-                  disabled={(question.options?.length ?? 0) <= 2}
-                  aria-label="Remove option"
-                >
-                  <X className="h-4 w-4" />
-                </Button>
-              </div>
-            ))}
-            <Button type="button" variant="ghost" size="sm" onClick={addOption} className="self-start text-primary">
-              <Plus className="h-4 w-4" /> Add option
-            </Button>
+    <Card>
+      <CardContent className="flex flex-col gap-4">
+        <div className="flex items-center gap-2">
+          <GripVertical className="text-muted-foreground" />
+          <Badge>
+            <Meta.icon data-icon="inline-start" /> Q{index + 1}
+          </Badge>
+          <span className="text-xs text-muted-foreground">{Meta.hint}</span>
+          <div className="ml-auto flex items-center gap-1">
+            <IconTooltip label="Move up" disabled={index === 0}>
+              <Button type="button" variant="ghost" size="icon" onClick={() => onMove(-1)} disabled={index === 0} aria-label="Move up">
+                <ArrowUp />
+              </Button>
+            </IconTooltip>
+            <IconTooltip label="Move down" disabled={index === total - 1}>
+              <Button type="button" variant="ghost" size="icon" onClick={() => onMove(1)} disabled={index === total - 1} aria-label="Move down">
+                <ArrowDown />
+              </Button>
+            </IconTooltip>
+            <IconTooltip label="Delete question" disabled={total === 1}>
+              <Button type="button" variant="ghost" size="icon" onClick={onRemove} disabled={total === 1} aria-label="Delete question">
+                <Trash2 />
+              </Button>
+            </IconTooltip>
           </div>
-        </FormField>
-      )}
+        </div>
 
-      <div className="flex items-center justify-between rounded-lg bg-muted/50 px-3 py-2">
-        <div className="text-xs text-muted-foreground">Preview</div>
-        <label className="flex items-center gap-2 text-sm font-medium text-foreground">
-          Required
-          <Switch checked={question.required} onCheckedChange={(v) => onChange({ required: v })} />
-        </label>
-      </div>
-      <div className="rounded-lg border border-border p-3">
-        <p className="mb-2 text-sm font-medium text-foreground">
-          {question.label || 'Untitled question'}
-          {question.required && <span className="ml-1 text-destructive">*</span>}
-        </p>
-        <QuestionPreview question={question} />
-      </div>
+        <FieldGroup className="grid gap-4 sm:grid-cols-[1fr_200px]">
+          <Field>
+            <FieldLabel htmlFor={`question-${question.id}`}>Question</FieldLabel>
+            <Input
+              id={`question-${question.id}`}
+              value={question.label}
+              placeholder="e.g. How satisfied were you?"
+              onChange={(e) => onChange({ label: e.target.value })}
+            />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor={`type-${question.id}`}>Type</FieldLabel>
+            <OptionSelect
+              id={`type-${question.id}`}
+              value={question.type}
+              options={(Object.keys(TYPE_META) as QType[]).map((t) => ({ value: t, label: TYPE_META[t].label }))}
+              onValueChange={(type) => setType(type as QType)}
+            />
+          </Field>
+        </FieldGroup>
+
+        {question.type === 'choice' && (
+          <Field>
+            <FieldLabel>Options</FieldLabel>
+            <div className="flex flex-col gap-2">
+              {(question.options ?? []).map((opt, i) => (
+                <div key={i} className="flex items-center gap-2">
+                  <CircleDot className="shrink-0 text-muted-foreground" />
+                  <Input value={opt} onChange={(e) => updateOption(i, e.target.value)} />
+                  <IconTooltip label="Remove option" disabled={(question.options?.length ?? 0) <= 2}>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => removeOption(i)}
+                      disabled={(question.options?.length ?? 0) <= 2}
+                      aria-label="Remove option"
+                    >
+                      <X />
+                    </Button>
+                  </IconTooltip>
+                </div>
+              ))}
+              <Button type="button" variant="ghost" size="sm" onClick={addOption} className="self-start">
+                <Plus data-icon="inline-start" /> Add option
+              </Button>
+            </div>
+          </Field>
+        )}
+
+        <Field orientation="horizontal">
+          <FieldLabel htmlFor={`required-${question.id}`}>Required</FieldLabel>
+          <Switch id={`required-${question.id}`} checked={question.required} onCheckedChange={(v) => onChange({ required: v })} />
+        </Field>
+        <div className="rounded-lg border border-border p-3">
+          <p className="mb-2 text-sm font-medium">
+            {question.label || 'Untitled question'}
+            {question.required && <span className="ml-1 text-destructive">*</span>}
+          </p>
+          <QuestionPreview question={question} />
+        </div>
+      </CardContent>
     </Card>
   );
 }
@@ -270,22 +264,19 @@ export function FeedbackFormBuilder({
 
   return (
     <div className="flex flex-col gap-5">
-      <Card className="flex flex-col gap-4 border-t-4 border-t-primary">
-        <FormField label="Form title">
-          <Input
-            value={title}
-            placeholder="Untitled feedback form"
-            onChange={(e) => setTitle(e.target.value)}
-            className="text-base font-semibold"
-          />
-        </FormField>
-        <FormField label="Description (optional)">
-          <Textarea
-            value={description}
-            placeholder="What is this form about?"
-            onChange={(e) => setDescription(e.target.value)}
-          />
-        </FormField>
+      <Card>
+        <CardContent>
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor="form-title">Form title</FieldLabel>
+              <Input id="form-title" value={title} placeholder="Untitled feedback form" onChange={(e) => setTitle(e.target.value)} />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="form-description">Description</FieldLabel>
+              <Textarea id="form-description" value={description} placeholder="What is this form about?" onChange={(e) => setDescription(e.target.value)} />
+            </Field>
+          </FieldGroup>
+        </CardContent>
       </Card>
 
       <div className="flex flex-col gap-3">
@@ -302,24 +293,26 @@ export function FeedbackFormBuilder({
         ))}
       </div>
 
-      <Card className="border-dashed">
-        <p className="mb-3 text-sm font-medium text-muted-foreground">Add a question</p>
-        <div className="flex flex-wrap gap-2">
-          {(Object.keys(TYPE_META) as QType[]).map((t) => {
-            const Meta = TYPE_META[t];
-            return (
-              <Button key={t} type="button" variant="outline" size="sm" onClick={() => addQuestion(t)}>
-                <Meta.icon className="h-4 w-4" /> {Meta.label}
-              </Button>
-            );
-          })}
-        </div>
+      <Card>
+        <CardContent className="flex flex-col gap-3">
+          <p className="text-sm font-medium text-muted-foreground">Add a question</p>
+          <div className="flex flex-wrap gap-2">
+            {(Object.keys(TYPE_META) as QType[]).map((t) => {
+              const Meta = TYPE_META[t];
+              return (
+                <Button key={t} type="button" variant="outline" size="sm" onClick={() => addQuestion(t)}>
+                  <Meta.icon data-icon="inline-start" /> {Meta.label}
+                </Button>
+              );
+            })}
+          </div>
+        </CardContent>
       </Card>
 
       {(localError || error) && (
-        <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
-          {localError || error}
-        </p>
+        <Alert variant="destructive">
+          <AlertDescription>{localError || error}</AlertDescription>
+        </Alert>
       )}
 
       <div className={cn('flex gap-2', onCancel ? 'justify-between' : 'justify-end')}>
@@ -329,6 +322,7 @@ export function FeedbackFormBuilder({
           </Button>
         )}
         <Button type="button" onClick={handleSubmit} disabled={submitting}>
+          {submitting ? <Spinner data-icon="inline-start" /> : null}
           {submitting ? 'Saving…' : submitLabel}
         </Button>
       </div>

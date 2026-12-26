@@ -8,10 +8,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.database import get_db
-from app.core.exceptions import ForbiddenError
-from app.core.roles import HR_ROLES
+from app.core.exceptions import ForbiddenError, UnauthorizedError
 from app.core.security import decode_token
-from app.models import Employee, User
+from app.models import User
 
 DbSession = Annotated[AsyncSession, Depends(get_db)]
 
@@ -45,22 +44,16 @@ async def get_current_user(
     x_org_id: Annotated[str | None, Header()] = None,
 ) -> CurrentUser:
     if not authorization or not authorization.startswith("Bearer "):
-        raise ForbiddenError("Not authenticated")
+        raise UnauthorizedError("Not authenticated")
     token = authorization.split(" ", 1)[1]
     try:
         payload = decode_token(token)
     except JWTError:
-        raise ForbiddenError("Invalid token") from None
+        raise UnauthorizedError("Invalid token") from None
     if payload.get("type") != "access":
-        raise ForbiddenError("Invalid token type")
+        raise UnauthorizedError("Invalid token type")
 
     user_id = UUID(payload["sub"])
-    org_id = (
-        UUID(x_org_id)
-        if x_org_id and any(r in payload.get("roles", []) for r in HR_ROLES)
-        else UUID(payload["org_id"])
-    )
-
     result = await db.execute(
         select(User)
         .options(selectinload(User.roles), selectinload(User.employee))
@@ -68,18 +61,22 @@ async def get_current_user(
     )
     user = result.scalar_one_or_none()
     if not user:
-        raise ForbiddenError("User not found")
+        raise UnauthorizedError("User not found")
 
-    employee_id = user.employee.id if user.employee else None
-    if payload.get("employee_id"):
-        employee_id = UUID(payload["employee_id"])
+    roles = [r.name for r in user.roles]
+    org_id = user.organization_id
+    if x_org_id and "super_admin" in roles:
+        try:
+            org_id = UUID(x_org_id)
+        except ValueError:
+            raise ForbiddenError("Invalid organization") from None
 
     return CurrentUser(
         id=user.id,
         organization_id=org_id,
         email=user.email,
-        roles=[r.name for r in user.roles],
-        employee_id=employee_id,
+        roles=roles,
+        employee_id=user.employee.id if user.employee else None,
     )
 
 

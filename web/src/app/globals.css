@@ -1,59 +1,88 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
 
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  --background: #f6f7fb;
-  --foreground: #0f172a;
+  --background: #f4f6f5;
+  --foreground: #14211f;
   --card: #ffffff;
-  --card-foreground: #0f172a;
+  --card-foreground: #14211f;
   --popover: #ffffff;
-  --popover-foreground: #0f172a;
-  --primary: #4f46e5;
+  --popover-foreground: #14211f;
+  --primary: #0f5e56;
   --primary-foreground: #ffffff;
-  --secondary: #eef2ff;
-  --secondary-foreground: #3730a3;
-  --muted: #f1f5f9;
-  --muted-foreground: #64748b;
-  --accent: #eef2ff;
-  --accent-foreground: #3730a3;
-  --destructive: #dc2626;
+  --secondary: #e3efed;
+  --secondary-foreground: #0f4a44;
+  --muted: #edf1f0;
+  --muted-foreground: #556562;
+  --accent: #e3efed;
+  --accent-foreground: #0f4a44;
+  --destructive: #b42318;
   --destructive-foreground: #ffffff;
-  --success: #16a34a;
-  --warning: #d97706;
-  --border: #e2e8f0;
-  --input: #e2e8f0;
-  --ring: #6366f1;
-  --sidebar: #ffffff;
-  --sidebar-foreground: #0f172a;
+  --success: #15803d;
+  --warning: #b45309;
+  --border: #d9e1df;
+  --input: #c6d1ce;
+  --ring: #0f766e;
+  --sidebar: #0f2e2b;
+  --sidebar-foreground: #c9dbd8;
+  --sidebar-primary: #5cc0b3;
+  --sidebar-primary-foreground: #06201d;
+  --sidebar-accent: #1a4540;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: #1a4540;
+  --sidebar-ring: #5cc0b3;
 
-  --radius: 0.75rem;
+  /* Marigold: used only for training days, so progress stands out. */
+  --days: #e39a1f;
+
+  --chart-1: #0f5e56;
+  --chart-2: #15803d;
+  --chart-3: #b42318;
+  --chart-4: #b45309;
+  --chart-5: #e39a1f;
+
+  --radius: 0.5rem;
 }
 
 .dark {
-  --background: #0a0e1a;
-  --foreground: #e8edf6;
-  --card: #111827;
-  --card-foreground: #e8edf6;
-  --popover: #111827;
-  --popover-foreground: #e8edf6;
-  --primary: #6366f1;
-  --primary-foreground: #ffffff;
-  --secondary: #1e293b;
-  --secondary-foreground: #c7d2fe;
-  --muted: #172033;
-  --muted-foreground: #94a3b8;
-  --accent: #1e293b;
-  --accent-foreground: #c7d2fe;
-  --destructive: #ef4444;
-  --destructive-foreground: #ffffff;
-  --success: #22c55e;
-  --warning: #f59e0b;
-  --border: #1f2a3d;
-  --input: #1f2a3d;
-  --ring: #6366f1;
-  --sidebar: #0d1322;
-  --sidebar-foreground: #e8edf6;
+  --background: #0b1312;
+  --foreground: #e4eceb;
+  --card: #121c1b;
+  --card-foreground: #e4eceb;
+  --popover: #121c1b;
+  --popover-foreground: #e4eceb;
+  --primary: #5cc0b3;
+  --primary-foreground: #06201d;
+  --secondary: #1c2c2a;
+  --secondary-foreground: #b9ddd8;
+  --muted: #182422;
+  --muted-foreground: #93a5a2;
+  --accent: #1c2c2a;
+  --accent-foreground: #b9ddd8;
+  --destructive: #f87171;
+  --destructive-foreground: #2a0606;
+  --success: #4ade80;
+  --warning: #fbbf24;
+  --border: #243432;
+  --input: #334643;
+  --ring: #5cc0b3;
+  --sidebar: #0a1a18;
+  --sidebar-foreground: #b7cbc8;
+  --sidebar-primary: #5cc0b3;
+  --sidebar-primary-foreground: #06201d;
+  --sidebar-accent: #16302c;
+  --sidebar-accent-foreground: #e4eceb;
+  --sidebar-border: #243432;
+  --sidebar-ring: #5cc0b3;
+  --days: #f0ac3a;
+  --chart-1: #5cc0b3;
+  --chart-2: #4ade80;
+  --chart-3: #f87171;
+  --chart-4: #fbbf24;
+  --chart-5: #f0ac3a;
 }
 
 @theme inline {
@@ -78,15 +107,31 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-days: var(--days);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
 
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
 
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-sans: var(--font-mukta), "Noto Sans Devanagari", ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-sans);
 }
 
 * {
@@ -98,13 +143,10 @@ html {
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
 }
 
-/* Smooth color transitions on theme switch */
 .theme-transition,
 .theme-transition * {
   transition:
@@ -117,7 +159,6 @@ body {
   background: color-mix(in oklab, var(--primary) 25%, transparent);
 }
 
-/* Subtle scrollbar */
 ::-webkit-scrollbar {
   width: 10px;
   height: 10px;
@@ -128,4 +169,25 @@ body {
 }
 ::-webkit-scrollbar-track {
   background: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
 }

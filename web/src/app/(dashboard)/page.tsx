@@ -1,101 +1,133 @@
 'use client';
 
-import { Camera, CheckCircle2, Clock, LogIn, LogOut } from 'lucide-react';
+import { Camera, CheckCircle2, Clock, GraduationCap, LogIn, LogOut } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 
 import { PageHeader } from '@/components/layout/page';
+import { DaysTracker } from '@/components/training/shared';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/skeleton';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Loaded } from '@/components/ui/state';
 import { attendanceApi, faceApi } from '@/lib/api';
 import { formatStatus, formatTime } from '@/lib/format';
+import { trainingApi } from '@/lib/training-api';
+import { useAuthStore } from '@/stores/authStore';
 
 export default function HomePage() {
-  const [today, setToday] = useState<Record<string, unknown> | null>(null);
-  const [faceEnrolled, setFaceEnrolled] = useState<boolean | null>(null);
-  const [loading, setLoading] = useState(true);
+  const hasEmployee = Boolean(useAuthStore((s) => s.user?.employee_id));
+  const today = useQuery({ queryKey: ['attendance-today'], queryFn: attendanceApi.today, enabled: hasEmployee });
+  const face = useQuery({ queryKey: ['face-status'], queryFn: faceApi.status, enabled: hasEmployee });
+  const mine = useQuery({ queryKey: ['my-trainings'], queryFn: trainingApi.mine, enabled: hasEmployee });
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const [t, f] = await Promise.all([attendanceApi.today(), faceApi.status()]);
-        setToday(t);
-        setFaceEnrolled(f.face_enrolled);
-      } catch {
-        setToday({ status: 'not_checked_in' });
-      } finally {
-        setLoading(false);
-      }
-    })();
-  }, []);
-
-  const status = String(today?.status ?? (loading ? 'loading' : 'not_checked_in'));
-  const checkedIn = today?.check_in_at;
-  const checkedOut = today?.check_out_at;
+  const status = String(today.data?.status ?? 'not_checked_in');
+  const onTraining = status === 'on_training';
+  const checkedIn = Boolean(today.data?.check_in_at);
+  const checkedOut = Boolean(today.data?.check_out_at);
 
   return (
     <>
-      <PageHeader title="Home" description="Today's attendance overview" />
+      <PageHeader title="Home" description="Training days and today's attendance." />
 
-      {faceEnrolled === false && (
-        <Card accent>
-          <p className="font-semibold text-foreground">Face enrollment required</p>
-          <p className="mt-1 text-sm text-muted-foreground">Complete 5-angle setup before check-in.</p>
-          <Link href="/face-enroll" className="mt-3 inline-block">
-            <Button>
-              <Camera className="h-4 w-4" /> Enroll now
-            </Button>
-          </Link>
-        </Card>
-      )}
-
-      {loading ? (
-        <Skeleton className="h-32 w-full" />
-      ) : (
+      {!hasEmployee && (
         <Card>
-          <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            <Clock className="h-3.5 w-3.5" /> Today&apos;s status
-          </p>
-          <p className="mt-2 text-3xl font-extrabold capitalize text-primary">{formatStatus(status)}</p>
-          {checkedIn != null && checkedIn !== '' && (
-            <p className="mt-2 flex items-center gap-1.5 text-sm text-muted-foreground">
-              <LogIn className="h-4 w-4 text-success" /> In: {formatTime(today?.check_in_at)}
-            </p>
-          )}
-          {checkedOut != null && checkedOut !== '' && (
-            <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
-              <LogOut className="h-4 w-4 text-destructive" /> Out: {formatTime(today?.check_out_at)}
-            </p>
-          )}
+          <CardContent>
+            <p className="text-sm text-muted-foreground">This account has no employee record, so training and attendance are not shown.</p>
+          </CardContent>
         </Card>
       )}
 
-      <div className="flex flex-wrap gap-2">
-        {!checkedIn && (
-          <Link href="/check-in">
-            <Button disabled={faceEnrolled === false}>
-              <LogIn className="h-4 w-4" /> Check in
+      {hasEmployee && face.data?.face_enrolled === false && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Face enrollment required</CardTitle>
+            <CardDescription>Complete the 5-angle setup before check-in.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button render={<Link href="/face-enroll" />} nativeButton={false}>
+              <Camera data-icon="inline-start" />
+              Enroll now
             </Button>
-          </Link>
+          </CardContent>
+        </Card>
+      )}
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        {hasEmployee && (
+          <Card>
+            <CardContent>
+              <Loaded query={mine}>
+                {(data) => (
+                  <>
+                    <DaysTracker progress={data.progress} />
+                    <Button render={<Link href="/training" />} nativeButton={false} variant="link" className="mt-4 px-0">
+                      Browse training catalog
+                    </Button>
+                  </>
+                )}
+              </Loaded>
+            </CardContent>
+          </Card>
         )}
-        {Boolean(checkedIn) && !Boolean(checkedOut) && (
-          <Link href="/check-out">
-            <Button variant="danger">
-              <LogOut className="h-4 w-4" /> Check out
-            </Button>
-          </Link>
+
+        {hasEmployee && (
+          <Card>
+            <CardHeader>
+              <CardDescription className="flex items-center gap-1.5">
+                <Clock /> Today&apos;s attendance
+              </CardDescription>
+              <CardTitle className="text-3xl text-primary">
+                <Loaded query={today}>{() => formatStatus(status)}</Loaded>
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <Loaded query={today}>
+                {() => (
+                  <>
+                    {onTraining && (
+                      <p className="text-sm text-muted-foreground">
+                        You are on a scheduled training day. This day is counted as On Training, not absent.
+                      </p>
+                    )}
+                    {checkedIn && (
+                      <p className="mt-2 flex items-center gap-1.5 text-sm text-muted-foreground">
+                        <LogIn className="text-success" /> In: {formatTime(today.data?.check_in_at)}
+                      </p>
+                    )}
+                    {checkedOut && (
+                      <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                        <LogOut className="text-destructive" /> Out: {formatTime(today.data?.check_out_at)}
+                      </p>
+                    )}
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      {!checkedIn && !onTraining && (
+                        <Button render={<Link href="/check-in" />} nativeButton={false}>
+                          <LogIn data-icon="inline-start" />
+                          Check in
+                        </Button>
+                      )}
+                      {checkedIn && !checkedOut && (
+                        <Button render={<Link href="/check-out" />} nativeButton={false} variant="destructive">
+                          <LogOut data-icon="inline-start" />
+                          Check out
+                        </Button>
+                      )}
+                      {checkedIn && checkedOut && (
+                        <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-success">
+                          <CheckCircle2 /> Day complete
+                        </span>
+                      )}
+                      <Button render={<Link href="/training/mine" />} nativeButton={false} variant="outline">
+                        <GraduationCap data-icon="inline-start" />
+                        My trainings
+                      </Button>
+                    </div>
+                  </>
+                )}
+              </Loaded>
+            </CardContent>
+          </Card>
         )}
-        {Boolean(checkedIn) && Boolean(checkedOut) && (
-          <span className="inline-flex items-center gap-1.5 rounded-lg bg-success/12 px-3 py-2 text-sm font-semibold text-success">
-            <CheckCircle2 className="h-4 w-4" /> Day complete
-          </span>
-        )}
-        <Link href="/face-enroll">
-          <Button variant="outline">
-            <Camera className="h-4 w-4" /> Update face enrollment
-          </Button>
-        </Link>
       </div>
     </>
   );

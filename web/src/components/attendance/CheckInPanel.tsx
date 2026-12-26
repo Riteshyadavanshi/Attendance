@@ -5,14 +5,15 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { Modal } from '@/components/ui/dialog';
-import { useToast } from '@/components/ui/toast';
+import { Card, CardContent } from '@/components/ui/card';
+import { Modal } from '@/components/ui/modal';
+import { Spinner } from '@/components/ui/spinner';
+import { useToast } from '@/hooks/use-toast';
 import { useLiveFaceValidation } from '@/hooks/useFaceLandmarker';
 import { useGeolocation } from '@/hooks/useGeolocation';
 import { useWebcam } from '@/hooks/useWebcam';
 import { attendanceApi, officeLocationApi, type OfficeLocation } from '@/lib/api';
-import { distanceMeters, isInsideGeofence } from '@/lib/geofence';
+import { isInsideGeofence } from '@/lib/geofence';
 
 export function CheckInPanel({ mode }: { mode: 'in' | 'out' }) {
   const router = useRouter();
@@ -30,9 +31,18 @@ export function CheckInPanel({ mode }: { mode: 'in' | 'out' }) {
     start();
   }, [start]);
 
+  // With several offices, the one that applies depends on where the person stands.
   useEffect(() => {
-    officeLocationApi.current().then(setGeofence).catch(() => setGeofence(null));
-  }, []);
+    if (!coords) return;
+    let active = true;
+    officeLocationApi
+      .current(coords.latitude, coords.longitude)
+      .then((office) => active && setGeofence(office))
+      .catch(() => active && setGeofence(null));
+    return () => {
+      active = false;
+    };
+  }, [coords]);
 
   useEffect(() => {
     if (result?.type !== 'success') return;
@@ -92,19 +102,6 @@ export function CheckInPanel({ mode }: { mode: 'in' | 'out' }) {
         return;
       }
     }
-    if (geofence && !isInsideGeofence(
-      location.latitude,
-      location.longitude,
-      geofence.latitude,
-      geofence.longitude,
-      geofence.radius_meters,
-    )) {
-      const dist = Math.round(
-        distanceMeters(location.latitude, location.longitude, geofence.latitude, geofence.longitude),
-      );
-      toast.warning(`You are ${dist}m from the office. Must be within ${geofence.radius_meters}m to ${mode === 'in' ? 'check in' : 'check out'}.`);
-      return;
-    }
     setSubmitting(true);
     try {
       const payload = {
@@ -150,8 +147,9 @@ export function CheckInPanel({ mode }: { mode: 'in' | 'out' }) {
         </div>
       </Modal>
 
-      <Card className="flex flex-col gap-4">
-        <div className="overflow-hidden rounded-xl border border-border bg-slate-950">
+      <Card>
+        <CardContent className="flex flex-col gap-4">
+        <div className="overflow-hidden rounded-xl bg-foreground">
           {preview ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
@@ -213,13 +211,15 @@ export function CheckInPanel({ mode }: { mode: 'in' | 'out' }) {
             {preview ? 'Retake face' : 'Capture face'}
           </Button>
           <Button
-            variant={mode === 'out' ? 'danger' : 'primary'}
+            variant={mode === 'out' ? 'destructive' : 'default'}
             onClick={onSubmit}
             disabled={!canSubmit || (insideGeofence === null && !!geofence)}
           >
+            {submitting ? <Spinner data-icon="inline-start" /> : null}
             {submitting ? 'Submitting…' : mode === 'in' ? 'Confirm check in' : 'Confirm check out'}
           </Button>
         </div>
+        </CardContent>
       </Card>
     </>
   );

@@ -1,7 +1,5 @@
 from typing import Annotated
 
-from datetime import datetime, timezone
-
 from fastapi import APIRouter, Depends
 from sqlalchemy import select
 
@@ -11,6 +9,7 @@ from app.core.roles import HR_ROLES
 from app.models import AttendanceRecord
 from app.schemas import APIResponse, CheckInRequest, CheckOutRequest
 from app.services import AttendanceService
+from app.services.training import ON_TRAINING, employees_on_training
 
 router = APIRouter()
 attendance_service = AttendanceService()
@@ -92,6 +91,9 @@ async def today_attendance(db: DbSession, user: CurrentUserDep):
         )
     )
     record = result.scalar_one_or_none()
+    if not record or not record.check_in_at:
+        if user.employee_id in await employees_on_training(db, user.organization_id, today):
+            return APIResponse(data={"status": ON_TRAINING, "date": str(today)})
     if not record:
         return APIResponse(data={"status": "not_checked_in", "date": str(today)})
     return APIResponse(data=_serialize_record(record))

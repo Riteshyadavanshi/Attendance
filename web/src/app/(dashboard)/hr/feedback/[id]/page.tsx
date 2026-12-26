@@ -8,13 +8,15 @@ import { useCallback, useEffect, useState } from 'react';
 import { FeedbackQuestionChart } from '@/components/feedback/FeedbackQuestionChart';
 import { HrGuard } from '@/components/layout/HrGuard';
 import { BackLink, PageHeader, PageSection } from '@/components/layout/page';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { ConfirmDialog } from '@/components/ui/dialog';
+import { Card, CardContent } from '@/components/ui/card';
+import { StatusBadge } from '@/components/ui/status-badge';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { IconTooltip } from '@/components/ui/icon-tooltip';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
-import { useToast } from '@/components/ui/toast';
+import { useToast } from '@/hooks/use-toast';
 import {
   exportFeedbackCsv,
   exportFeedbackPdf,
@@ -28,7 +30,6 @@ import {
   type FeedbackSubmission,
 } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
-import { cn } from '@/lib/utils';
 
 type AnalyticsView = 'graph' | 'summary';
 
@@ -103,28 +104,22 @@ function ViewToggle({
   onChange: (v: AnalyticsView) => void;
 }) {
   return (
-    <div className="inline-flex rounded-lg border border-border bg-muted/40 p-1">
-      <button
-        type="button"
-        onClick={() => onChange('graph')}
-        className={cn(
-          'inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition',
-          value === 'graph' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
-        )}
-      >
-        <BarChart3 className="h-4 w-4" /> Graphs
-      </button>
-      <button
-        type="button"
-        onClick={() => onChange('summary')}
-        className={cn(
-          'inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition',
-          value === 'summary' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
-        )}
-      >
-        <LayoutList className="h-4 w-4" /> Summary
-      </button>
-    </div>
+    <ToggleGroup
+      aria-label="Analytics view"
+      variant="outline"
+      value={[value]}
+      onValueChange={(next) => {
+        const selected = next[0];
+        if (selected === 'graph' || selected === 'summary') onChange(selected);
+      }}
+    >
+      <ToggleGroupItem value="graph">
+        <BarChart3 data-icon="inline-start" /> Graphs
+      </ToggleGroupItem>
+      <ToggleGroupItem value="summary">
+        <LayoutList data-icon="inline-start" /> Summary
+      </ToggleGroupItem>
+    </ToggleGroup>
   );
 }
 
@@ -231,7 +226,9 @@ export default function FeedbackDetailPage() {
           </div>
         ) : !dashboard ? (
           <Card>
-            <p className="text-sm text-destructive">Form not found.</p>
+            <CardContent>
+              <p className="text-sm text-destructive">Form not found.</p>
+            </CardContent>
           </Card>
         ) : (
           <>
@@ -241,9 +238,9 @@ export default function FeedbackDetailPage() {
                 <span className="flex flex-wrap items-center gap-2">
                   <span>{dashboard.total_responses} total responses</span>
                   {form && (
-                    <Badge tone={form.is_active ? 'success' : 'muted'}>
+                    <StatusBadge tone={form.is_active ? 'success' : 'muted'}>
                       {form.is_active ? 'Active' : 'Closed'}
-                    </Badge>
+                    </StatusBadge>
                   )}
                 </span>
               }
@@ -284,16 +281,18 @@ export default function FeedbackDetailPage() {
                       </Button>
                     </Link>
                   )}
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="text-destructive hover:bg-destructive/10"
-                    onClick={() => setConfirmOpen(true)}
-                    aria-label="Delete form"
-                    disabled={togglingActive}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
+                  <IconTooltip label="Delete form" disabled={togglingActive}>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="text-destructive hover:bg-destructive/10"
+                      onClick={() => setConfirmOpen(true)}
+                      aria-label="Delete form"
+                      disabled={togglingActive}
+                    >
+                      <Trash2 />
+                    </Button>
+                  </IconTooltip>
                 </div>
               }
             />
@@ -307,20 +306,22 @@ export default function FeedbackDetailPage() {
 
             <div className="grid gap-3 sm:grid-cols-2">
               {dashboard.questions.map((q) => (
-                <Card key={q.id} className="flex flex-col gap-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="font-semibold text-foreground">{q.label}</p>
-                    <Badge tone="muted">{q.type}</Badge>
-                  </div>
-                  {analyticsView === 'graph' ? (
-                    <FeedbackQuestionChart question={q} />
-                  ) : (
-                    <>
-                      {q.type === 'rating' && <RatingStat q={q} />}
-                      {q.type === 'choice' && <ChoiceStat q={q} />}
-                      {q.type === 'text' && <TextStat q={q} />}
-                    </>
-                  )}
+                <Card key={q.id}>
+                  <CardContent className="flex flex-col gap-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="font-semibold">{q.label}</p>
+                      <StatusBadge tone="muted">{q.type}</StatusBadge>
+                    </div>
+                    {analyticsView === 'graph' ? (
+                      <FeedbackQuestionChart question={q} />
+                    ) : (
+                      <>
+                        {q.type === 'rating' && <RatingStat q={q} />}
+                        {q.type === 'choice' && <ChoiceStat q={q} />}
+                        {q.type === 'text' && <TextStat q={q} />}
+                      </>
+                    )}
+                  </CardContent>
                 </Card>
               ))}
             </div>
@@ -328,26 +329,30 @@ export default function FeedbackDetailPage() {
             <PageSection title="Recent responses">
               {responses.length === 0 ? (
                 <Card>
-                  <p className="text-sm text-muted-foreground">No responses yet.</p>
+                  <CardContent>
+                    <p className="text-sm text-muted-foreground">No responses yet.</p>
+                  </CardContent>
                 </Card>
               ) : (
                 <div className="flex flex-col gap-2">
                   {responses.map((r) => (
                     <Card key={r.id}>
-                      <div className="flex items-center justify-between gap-3">
-                        <p className="font-semibold text-foreground">{r.employee_name ?? 'Anonymous'}</p>
-                        <p className="shrink-0 text-xs text-muted-foreground">
-                          {r.submitted_at ? formatDateTime(r.submitted_at) : ''}
-                        </p>
-                      </div>
-                      <dl className="mt-2 flex flex-col gap-1">
-                        {dashboard.questions.map((q) => (
-                          <div key={q.id} className="flex gap-2 text-sm">
-                            <dt className="text-muted-foreground">{q.label}:</dt>
-                            <dd className="font-medium text-foreground">{String(r.answers[q.id] ?? '—')}</dd>
-                          </div>
-                        ))}
-                      </dl>
+                      <CardContent>
+                        <div className="flex items-center justify-between gap-3">
+                          <p className="font-semibold">{r.employee_name ?? 'Anonymous'}</p>
+                          <p className="shrink-0 text-xs text-muted-foreground">
+                            {r.submitted_at ? formatDateTime(r.submitted_at) : ''}
+                          </p>
+                        </div>
+                        <dl className="mt-2 flex flex-col gap-1">
+                          {dashboard.questions.map((q) => (
+                            <div key={q.id} className="flex gap-2 text-sm">
+                              <dt className="text-muted-foreground">{q.label}:</dt>
+                              <dd className="font-medium">{String(r.answers[q.id] ?? '—')}</dd>
+                            </div>
+                          ))}
+                        </dl>
+                      </CardContent>
                     </Card>
                   ))}
                 </div>

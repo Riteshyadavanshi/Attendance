@@ -5,7 +5,7 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.services.face_matching import ANGLE_KEYS, embed_image
+from app.services.face_matching import embed_image
 from app.core.config import get_settings
 from app.core.encryption import encrypt_bytes
 from app.core.exceptions import ForbiddenError, NotFoundError

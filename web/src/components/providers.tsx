@@ -5,7 +5,8 @@ import { ThemeProvider } from 'next-themes';
 import { useEffect, useState } from 'react';
 
 import { FeedbackFormPopup } from '@/components/feedback/FeedbackFormPopup';
-import { ToastProvider } from '@/components/ui/toast';
+import { Toaster } from '@/components/ui/sonner';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { useAuthStore } from '@/stores/authStore';
 
 function AuthHydration({ children }: { children: React.ReactNode }) {
@@ -31,7 +32,7 @@ function AuthHydration({ children }: { children: React.ReactNode }) {
 
   if (!ready) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50">
+      <div className="flex min-h-screen items-center justify-center bg-background">
         <p className="text-sm text-muted-foreground">Loading…</p>
       </div>
     );
@@ -41,17 +42,18 @@ function AuthHydration({ children }: { children: React.ReactNode }) {
 }
 
 export function Providers({ children }: { children: React.ReactNode }) {
-  const [queryClient] = useState(() => new QueryClient());
+  const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 1 } } }));
 
   return (
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
       <QueryClientProvider client={queryClient}>
-        <ToastProvider>
+        <TooltipProvider>
           <AuthHydration>
             {children}
             <FeedbackFormPopup />
           </AuthHydration>
-        </ToastProvider>
+          <Toaster />
+        </TooltipProvider>
       </QueryClientProvider>
     </ThemeProvider>
   );

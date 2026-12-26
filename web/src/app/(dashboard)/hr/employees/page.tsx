@@ -1,151 +1,127 @@
 'use client';
 
-import { Loader2, Search, Users } from 'lucide-react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 
 import { HrGuard } from '@/components/layout/HrGuard';
 import { PageHeader } from '@/components/layout/page';
+import { CadreZoneFilters } from '@/components/training/shared';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
+import { CsvUpload } from '@/components/ui/csv-upload';
+import { DataTable, Pager, TableCell, TableRow } from '@/components/ui/data-table';
 import { Input } from '@/components/ui/input';
-import { Skeleton } from '@/components/ui/skeleton';
-import { useToast } from '@/components/ui/toast';
-import { employeesApi, type EmployeeRecord } from '@/lib/api';
+import { Modal } from '@/components/ui/modal';
+import { EmptyState, Loaded } from '@/components/ui/state';
+import { StatusBadge } from '@/components/ui/status-badge';
+import { employeesApi } from '@/lib/api';
 
-const PAGE_SIZE = 20;
+const LIMIT = 20;
+const TEMPLATE =
+  'sap_id,full_name,email,mobile_number,workplace,zone,cadre\nEMP007,Anita Patil,anita@demo.com,9876543210,Pune Zonal Office,Pune,IT\n';
 
 export default function EmployeeListPage() {
-  const toast = useToast();
-  const [employees, setEmployees] = useState<EmployeeRecord[]>([]);
-  const [search, setSearch] = useState('');
-  const [debounced, setDebounced] = useState('');
+  const client = useQueryClient();
   const [page, setPage] = useState(1);
-  const [hasMore, setHasMore] = useState(false);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
-
-  const sentinelRef = useRef<HTMLDivElement | null>(null);
-  const fetchingRef = useRef(false);
-
-  useEffect(() => {
-    const t = setTimeout(() => setDebounced(search.trim()), 350);
-    return () => clearTimeout(t);
-  }, [search]);
-
-  const fetchPage = useCallback(
-    async (pageNum: number, term: string, append: boolean) => {
-      if (fetchingRef.current) return;
-      fetchingRef.current = true;
-      if (append) setLoadingMore(true);
-      else setLoading(true);
-      try {
-        const data = await employeesApi.list(pageNum, PAGE_SIZE, term);
-        setEmployees((prev) => (append ? [...prev, ...data.items] : data.items));
-        setPage(data.page);
-        setHasMore(data.has_more);
-        setTotal(data.total);
-      } catch (err) {
-        if (!append) setEmployees([]);
-        toast.error(err instanceof Error ? err.message : 'Could not load employees');
-      } finally {
-        fetchingRef.current = false;
-        setLoading(false);
-        setLoadingMore(false);
-      }
-    },
-    [toast],
-  );
-
-  useEffect(() => {
-    fetchPage(1, debounced, false);
-  }, [debounced, fetchPage]);
-
-  useEffect(() => {
-    const node = sentinelRef.current;
-    if (!node || !hasMore || loading) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0].isIntersecting && !fetchingRef.current) {
-          fetchPage(page + 1, debounced, true);
-        }
-      },
-      { rootMargin: '200px' },
-    );
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [hasMore, loading, page, debounced, fetchPage]);
+  const [search, setSearch] = useState('');
+  const [cadre, setCadre] = useState('');
+  const [zone, setZone] = useState('');
+  const [importOpen, setImportOpen] = useState(false);
+  const filters = { page, limit: LIMIT, search, cadre: cadre || undefined, zone: zone || undefined };
+  const list = useQuery({
+    queryKey: ['employees', filters],
+    queryFn: () => employeesApi.list(filters),
+  });
 
   return (
     <HrGuard>
-      <>
-        <PageHeader
-          title="All employees"
-          description={`${total} total`}
-          actions={
-            <Link href="/hr/employees/register">
-              <Button>Register</Button>
-            </Link>
-          }
+      <PageHeader
+        title="Employees"
+        description="Directory, training progress, and master data import."
+        actions={
+          <>
+            <Button variant="outline" onClick={() => setImportOpen(true)}>
+              Import CSV
+            </Button>
+            <Button render={<Link href="/hr/employees/register" />} nativeButton={false}>
+              Register
+            </Button>
+          </>
+        }
+      />
+      <div className="flex flex-wrap gap-2">
+        <Input
+          className="max-w-xs"
+          placeholder="Search name, SAP ID, or email"
+          value={search}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setPage(1);
+          }}
         />
-
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by name, code, designation, or email…"
-            className="pl-9"
-          />
-        </div>
-
-        {loading ? (
-          <div className="flex flex-col gap-2">
-            {[0, 1, 2, 3, 4].map((i) => (
-              <Skeleton key={i} className="h-16 w-full" />
-            ))}
-          </div>
-        ) : employees.length === 0 ? (
-          <Card className="flex flex-col items-center gap-3 py-12 text-center">
-            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
-              <Users className="h-6 w-6" />
-            </span>
-            <p className="font-semibold text-foreground">
-              {debounced ? 'No matching employees' : 'No employees found'}
-            </p>
-            {debounced && <p className="text-sm text-muted-foreground">Try a different search term.</p>}
-          </Card>
-        ) : (
-          <div className="flex flex-col gap-2">
-            {employees.map((e) => (
-              <Card key={e.id}>
-                <div className="flex flex-wrap items-center gap-4">
-                  <span className="font-mono text-sm font-bold text-primary">{e.employee_code}</span>
-                  <div className="min-w-0 flex-1">
-                    <p className="font-semibold text-foreground">{e.full_name}</p>
-                    <p className="truncate text-sm text-muted-foreground">{e.email ?? '—'}</p>
-                  </div>
-                  <p className="text-sm text-muted-foreground">{e.designation ?? '—'}</p>
-                </div>
-              </Card>
-            ))}
-
-            <div ref={sentinelRef} className="h-1" />
-
-            {loadingMore && (
-              <div className="flex items-center justify-center gap-2 py-3 text-sm text-muted-foreground">
-                <Loader2 className="h-4 w-4 animate-spin" /> Loading more…
-              </div>
-            )}
-            {!hasMore && employees.length > 0 && (
-              <p className="py-3 text-center text-xs text-muted-foreground">
-                Showing all {employees.length} of {total}
-              </p>
-            )}
-          </div>
-        )}
-      </>
+        <CadreZoneFilters
+          cadre={cadre}
+          zone={zone}
+          onChange={(value) => {
+            if (value.cadre !== undefined) setCadre(value.cadre);
+            if (value.zone !== undefined) setZone(value.zone);
+            setPage(1);
+          }}
+        />
+      </div>
+      <Loaded query={list}>
+        {(data) =>
+          data.items.length === 0 ? (
+            <EmptyState title="No employees match these filters" />
+          ) : (
+            <>
+              <DataTable head={['SAP ID', 'Name', 'Cadre', 'Zone', 'Account', '']}>
+                {data.items.map((item) => (
+                  <TableRow key={item.id}>
+                    <TableCell className="font-mono">{item.employee_code}</TableCell>
+                    <TableCell>
+                      <p className="font-semibold">{item.full_name}</p>
+                      <p className="text-muted-foreground">{item.email}</p>
+                    </TableCell>
+                    <TableCell>{item.cadre || '—'}</TableCell>
+                    <TableCell>{item.zone || '—'}</TableCell>
+                    <TableCell>
+                      <StatusBadge tone={item.is_activated ? 'success' : 'warning'}>
+                        {item.is_activated ? 'Active' : 'Not activated'}
+                      </StatusBadge>
+                    </TableCell>
+                    <TableCell>
+                      <Button render={<Link href={`/hr/employees/${item.id}`} />} nativeButton={false} variant="link" size="sm">
+                        Open
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </DataTable>
+              <Pager page={data.page} limit={data.limit} total={data.total} onPage={setPage} />
+            </>
+          )
+        }
+      </Loaded>
+      <Modal open={importOpen} onClose={() => setImportOpen(false)} title="Import employees" className="sm:max-w-2xl">
+        <p className="text-sm text-muted-foreground">
+          New people activate their account by email. Existing SAP IDs are updated.
+        </p>
+        <CsvUpload
+          template={TEMPLATE}
+          templateName="employees.csv"
+          upload={employeesApi.importCsv}
+          summary={(result) =>
+            `${result.created} created, ${result.updated} updated, ${result.unchanged} unchanged, ${result.error_count} skipped`
+          }
+          ready={(result) => result.created + result.updated}
+          saveLabel="Save import"
+          onSaved={() => {
+            client.invalidateQueries({ queryKey: ['employees'] });
+            setImportOpen(false);
+          }}
+        />
+      </Modal>
     </HrGuard>
   );
 }

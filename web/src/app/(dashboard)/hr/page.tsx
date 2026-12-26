@@ -1,77 +1,193 @@
 'use client';
 
-import { ArrowRight, Clock, MapPin, MessageSquare, UserPlus, Users } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
 
+import { ChartCard, DonutChart, GroupBars, SimpleBars, TrendChart } from '@/components/hr/charts';
 import { LateRankList } from '@/components/hr/LateLeaderboardList';
 import { HrGuard } from '@/components/layout/HrGuard';
 import { PageHeader } from '@/components/layout/page';
-import { Card, StatCard } from '@/components/ui/card';
-import { attendanceApi, type LateTodayEntry } from '@/lib/api';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { StatCard } from '@/components/ui/stat-card';
+import { Loaded } from '@/components/ui/state';
+import { attendanceApi, hrDashboardApi, type HrDashboard } from '@/lib/api';
+import { formatDate } from '@/lib/format';
+import { cycleLabel } from '@/lib/training-api';
 
-const QUICK_LINKS = [
-  { href: '/hr/late-leaderboard', title: 'Late leaderboard', sub: 'All-time ranking', icon: Users },
-  { href: '/hr/employees', title: 'All employees', sub: 'Browse directory', icon: Users },
-  { href: '/hr/employees/register', title: 'Register employee', sub: 'Add new account', icon: UserPlus },
-  { href: '/hr/work-hours', title: 'Work hours', sub: 'Attendance rules', icon: Clock },
-  { href: '/hr/feedback', title: 'Feedback forms', sub: 'Create & analyze', icon: MessageSquare },
-  { href: '/hr/geofence', title: 'Geofence', sub: 'Office locations', icon: MapPin },
-];
+const PRIORITY: Record<HrDashboard['decisions'][number]['priority'], string> = {
+  high: 'border-destructive/40 bg-destructive/5',
+  medium: 'border-warning/40 bg-warning/5',
+  low: 'border-border',
+};
 
 export default function HRDashboardPage() {
-  const [stats, setStats] = useState<Record<string, unknown>>({});
-  const [lateToday, setLateToday] = useState<LateTodayEntry[]>([]);
-
-  useEffect(() => {
-    attendanceApi.dashboard().then(setStats).catch(() => setStats({}));
-    attendanceApi.lateToday().then((d) => setLateToday((d.items ?? []).slice(0, 5))).catch(() => setLateToday([]));
-  }, []);
+  const dashboard = useQuery({ queryKey: ['hr-dashboard'], queryFn: hrDashboardApi.get });
+  const late = useQuery({ queryKey: ['late-today'], queryFn: attendanceApi.lateToday });
 
   return (
     <HrGuard>
-      <>
-        <PageHeader title="HR Dashboard" description="Today's overview" />
+      <PageHeader
+        title="HR dashboard"
+        description="Attendance, training compliance, and the follow-ups that need a decision today."
+      />
+      <Loaded query={dashboard} rows={4}>
+        {(data) => (
+          <>
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <StatCard label="Workforce covered today" value={`${data.today.attendance_rate}%`} note={`${data.today.present + data.today.on_training} of ${data.today.total_employees}`} />
+              <StatCard label="Present" value={String(data.today.present)} color="text-success" />
+              <StatCard label="On training" value={String(data.today.on_training)} color="text-primary" />
+              <StatCard label="Absent" value={String(data.today.absent)} color="text-destructive" />
+              <StatCard label="Late today" value={String(data.today.late)} color="text-warning" />
+              <StatCard label="Half day" value={String(data.today.half_day)} />
+              <StatCard
+                label={`Training compliance, ${cycleLabel(data.cycle_year)}`}
+                value={`${data.training.compliance_rate}%`}
+                note={`${data.training.compliant_employees} of ${data.training.total_employees} finished ${data.required_days} days`}
+              />
+              <StatCard label="Leave waiting" value={String(data.leave.pending)} color="text-warning" />
+            </div>
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <StatCard label="Total employees" value={String(stats.total_employees ?? '—')} />
-          <StatCard label="Present today" value={String(stats.present ?? '—')} color="text-success" />
-          <StatCard label="Absent today" value={String(stats.absent ?? '—')} color="text-destructive" />
-          <Link href="/hr/late-today">
-            <StatCard label="Late today" value={String(stats.late ?? '—')} color="text-warning" />
+            <section className="flex flex-col gap-3">
+              <h2 className="text-lg font-semibold">Decisions</h2>
+              {data.decisions.length === 0 ? (
+                <Card>
+                  <CardContent>
+                    <p className="text-sm text-muted-foreground">No follow-up is waiting today.</p>
+                  </CardContent>
+                </Card>
+              ) : (
+                <div className="grid gap-3 lg:grid-cols-2">
+                  {data.decisions.map((item) => (
+                    <Link key={item.title} href={item.href}>
+                      <Card className={PRIORITY[item.priority]}>
+                        <CardHeader>
+                          <CardDescription className="uppercase">{item.priority}</CardDescription>
+                          <CardTitle>{item.title}</CardTitle>
+                          <CardDescription>{item.detail}</CardDescription>
+                        </CardHeader>
+                      </Card>
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <div className="grid gap-4 xl:grid-cols-2">
+              <ChartCard title="Today's workforce" note="Present, on training, and absent.">
+                <DonutChart
+                  data={[
+                    { name: 'Present', value: data.today.present, color: 'var(--success)' },
+                    { name: 'On training', value: data.today.on_training, color: 'var(--primary)' },
+                    { name: 'Absent', value: data.today.absent, color: 'var(--destructive)' },
+                  ]}
+                />
+              </ChartCard>
+              <ChartCard title="Attendance, last 14 working days" note="Use the absent line to spot a drop before month end.">
+                <TrendChart
+                  data={data.attendance_trend.map((row) => ({
+                    label: formatDate(row.date).replace(/ \d{4}$/, ''),
+                    present: row.present,
+                    on_training: row.on_training,
+                    absent: row.absent,
+                  }))}
+                />
+              </ChartCard>
+              <ChartCard title="Late and half day" note="Same 14 working days.">
+                <GroupBars
+                  data={data.attendance_trend.map((row) => ({
+                    name: formatDate(row.date).replace(/ \d{4}$/, ''),
+                    late: row.late,
+                    half_day: row.half_day,
+                  }))}
+                  bars={[
+                    { key: 'late', name: 'Late', color: 'var(--warning)' },
+                    { key: 'half_day', name: 'Half day', color: 'var(--days)' },
+                  ]}
+                />
+              </ChartCard>
+              <ChartCard title="Training days completed" note={`${data.required_days} days are required this year.`}>
+                <SimpleBars
+                  data={data.days_distribution.map((row) => ({ name: row.days, employees: row.employees }))}
+                  dataKey="employees"
+                  name="Employees"
+                  color="var(--days)"
+                />
+              </ChartCard>
+              <ChartCard title="Compliance by cadre" note="Pending staff are the follow-up list.">
+                <GroupBars
+                  data={data.training.by_cadre.map((row) => ({
+                    name: row.name,
+                    compliant: row.compliant,
+                    pending: row.pending,
+                  }))}
+                  bars={[
+                    { key: 'compliant', name: 'Compliant', color: 'var(--primary)' },
+                    { key: 'pending', name: 'Pending', color: 'var(--days)' },
+                  ]}
+                />
+              </ChartCard>
+              <ChartCard title="Compliance by zone" note="The lowest zone is the first place to visit.">
+                <GroupBars
+                  data={data.training.by_zone.map((row) => ({
+                    name: row.name,
+                    compliant: row.compliant,
+                    pending: row.pending,
+                  }))}
+                  bars={[
+                    { key: 'compliant', name: 'Compliant', color: 'var(--primary)' },
+                    { key: 'pending', name: 'Pending', color: 'var(--days)' },
+                  ]}
+                />
+              </ChartCard>
+              <ChartCard title="Course demand" note="Selected versus completed this year.">
+                <GroupBars
+                  data={data.training.popularity.map((row) => ({
+                    name: row.title.length > 18 ? `${row.title.slice(0, 16)}…` : row.title,
+                    selected: row.selected,
+                    completed: row.completed,
+                  }))}
+                  bars={[
+                    { key: 'selected', name: 'Selected', color: 'var(--primary)' },
+                    { key: 'completed', name: 'Completed', color: 'var(--success)' },
+                  ]}
+                />
+              </ChartCard>
+              <ChartCard title="Leave requests" note="Pending requests still need a decision.">
+                <DonutChart
+                  data={[
+                    { name: 'Pending', value: data.leave.pending, color: 'var(--warning)' },
+                    { name: 'Approved', value: data.leave.approved, color: 'var(--success)' },
+                    { name: 'Rejected', value: data.leave.rejected, color: 'var(--destructive)' },
+                  ]}
+                />
+              </ChartCard>
+              <ChartCard title="Late leaders" note="Most late days on record.">
+                {data.late_leaders.length === 0 ? (
+                  <p className="pt-16 text-center text-sm text-muted-foreground">No late arrivals on record yet.</p>
+                ) : (
+                  <SimpleBars
+                    data={data.late_leaders.map((row) => ({ name: row.name, late_days: row.late_days }))}
+                    dataKey="late_days"
+                    name="Late days"
+                    color="var(--warning)"
+                  />
+                )}
+              </ChartCard>
+            </div>
+          </>
+        )}
+      </Loaded>
+
+      <section className="flex flex-col gap-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-muted-foreground">Late today</h2>
+          <Link href="/hr/late-today" className="text-sm font-semibold text-primary">
+            See all
           </Link>
         </div>
-
-        <section className="flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Late today</h2>
-            <Link href="/hr/late-today" className="text-sm font-semibold text-primary">
-              See all
-            </Link>
-          </div>
-          <LateRankList mode="today" items={lateToday} compact />
-        </section>
-
-        <div className="grid gap-3 sm:grid-cols-2">
-          {QUICK_LINKS.map((item) => {
-            const Icon = item.icon;
-            return (
-              <Link key={item.href} href={item.href}>
-                <Card className="flex items-center gap-3 transition hover:border-primary/50">
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                    <Icon className="h-5 w-5" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="font-semibold text-foreground">{item.title}</p>
-                    <p className="text-sm text-muted-foreground">{item.sub}</p>
-                  </div>
-                  <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-                </Card>
-              </Link>
-            );
-          })}
-        </div>
-      </>
+        <Loaded query={late}>{(rows) => <LateRankList mode="today" items={(rows.items ?? []).slice(0, 5)} compact />}</Loaded>
+      </section>
     </HrGuard>
   );
 }

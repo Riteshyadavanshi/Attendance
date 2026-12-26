@@ -41,7 +41,7 @@ export function PageHeader({
     <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
       <div className="min-w-0">
         <h1 className="text-2xl font-bold tracking-tight text-foreground">{title}</h1>
-        {description && <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{description}</p>}
+        {description && <p className="mt-1 text-sm max-w-2xl leading-relaxed text-muted-foreground">{description}</p>}
       </div>
       {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
     </div>
@@ -60,7 +60,7 @@ export function PageSection({
   return (
     <section className={cn('flex flex-col gap-4', className)}>
       {title && (
-        <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{title}</h2>
+        <h2 className="text-lg font-semibold text-foreground">{title}</h2>
       )}
       {children}
     </section>

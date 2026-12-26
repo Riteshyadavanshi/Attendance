@@ -5,6 +5,14 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { feedbackFormsApi, type FeedbackFormRecord } from '@/lib/api';
 import { useAuthStore } from '@/stores/authStore';
 
@@ -49,25 +57,23 @@ export function FeedbackFormPopup() {
   if (!accessToken || isHr() || !current) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-2xl">
-        <h2 className="text-lg font-bold text-foreground">New feedback form</h2>
-        <p className="mt-2 text-sm text-foreground">{current.title}</p>
-        {current.description && (
-          <p className="mt-1 text-sm text-muted-foreground">{current.description}</p>
-        )}
-        <div className="mt-6 flex gap-2">
-          <Button variant="outline" className="flex-1" onClick={onDismiss}>
+    <Dialog open onOpenChange={(next) => { if (!next) void onDismiss(); }}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>New feedback form</DialogTitle>
+          <DialogDescription>{current.title}</DialogDescription>
+        </DialogHeader>
+        {current.description ? <p className="text-sm text-muted-foreground">{current.description}</p> : null}
+        <DialogFooter>
+          <Button variant="outline" onClick={onDismiss}>
             Dismiss
           </Button>
-          <Button className="flex-1" onClick={onFill}>
-            Fill form
-          </Button>
-        </div>
-        <Link href="/feedback" className="mt-3 block text-center text-xs text-primary">
+          <Button onClick={onFill}>Fill form</Button>
+        </DialogFooter>
+        <Button render={<Link href="/feedback" />} nativeButton={false} variant="link">
           View all forms
-        </Link>
-      </div>
-    </div>
+        </Button>
+      </DialogContent>
+    </Dialog>
   );
 }

@@ -3,6 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends
 
 from app.core.deps import CurrentUser, CurrentUserDep, DbSession, require_roles
+from app.core.roles import HR_ROLES
 from app.schemas import APIResponse, DepartmentCreate, DepartmentOut
 from app.services import OrganizationService
 
@@ -16,7 +17,7 @@ async def list_departments(db: DbSession, user: CurrentUserDep):
 
     from app.models import Department
 
-    user.require_role("hr_manager", "head_hr", "super_admin")
+    user.require_role(*HR_ROLES)
     result = await db.execute(
         select(Department).where(Department.organization_id == user.organization_id)
     )

@@ -10,11 +10,10 @@ from sqlalchemy.orm import selectinload
 from app.core.deps import CurrentUser, CurrentUserDep, DbSession, require_roles
 from app.core.exceptions import ForbiddenError, NotFoundError
 from app.core.roles import HR_ROLES
-from app.models import Employee, FeedbackForm, FeedbackFormEmployeeState, FeedbackFormSubmission
+from app.models import FeedbackForm, FeedbackFormEmployeeState, FeedbackFormSubmission
 from app.schemas import (
     APIResponse,
     FeedbackFormCreate,
-    FeedbackFormOut,
     FeedbackFormSubmit,
     FeedbackFormUpdate,
 )

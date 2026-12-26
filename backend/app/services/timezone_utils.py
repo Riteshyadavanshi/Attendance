@@ -26,6 +26,11 @@ async def get_org_timezone(db: AsyncSession, org_id) -> TzInfo:
     return resolve_tz(org.timezone if org else None)
 
 
+def as_utc(value: datetime) -> datetime:
+    """SQLite drops the timezone on read; stored values are always UTC."""
+    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
 def org_today(org_tz: TzInfo) -> date:
     return datetime.now(org_tz).date()
 
@@ -36,7 +41,7 @@ def classify_check_in_status(
     late_threshold_minutes: int,
     org_tz: TzInfo,
 ) -> str:
-    local = check_in_utc.astimezone(org_tz)
+    local = as_utc(check_in_utc).astimezone(org_tz)
     start = datetime.combine(local.date(), work_start, tzinfo=org_tz)
     late_cutoff = start + timedelta(minutes=late_threshold_minutes)
     if local > late_cutoff:
@@ -71,7 +76,7 @@ def validate_check_in_window(
     org_tz: TzInfo,
     early_buffer_minutes: int = 60,
 ) -> None:
-    local = check_in_utc.astimezone(org_tz)
+    local = as_utc(check_in_utc).astimezone(org_tz)
     earliest, _, work_end_dt = check_in_window_bounds(
         local.date(), work_start, work_end, org_tz, early_buffer_minutes
     )
@@ -94,7 +99,7 @@ def is_valid_work_session_check_in(
     org_tz: TzInfo,
     early_buffer_minutes: int = 60,
 ) -> bool:
-    local = check_in_utc.astimezone(org_tz)
+    local = as_utc(check_in_utc).astimezone(org_tz)
     earliest, _, work_end_dt = check_in_window_bounds(
         local.date(), work_start, work_end, org_tz, early_buffer_minutes
     )
@@ -107,7 +112,7 @@ def minutes_late(
     late_threshold_minutes: int,
     org_tz: TzInfo,
 ) -> int:
-    local = check_in_utc.astimezone(org_tz)
+    local = as_utc(check_in_utc).astimezone(org_tz)
     start = datetime.combine(local.date(), work_start, tzinfo=org_tz)
     late_cutoff = start + timedelta(minutes=late_threshold_minutes)
     if local <= late_cutoff:

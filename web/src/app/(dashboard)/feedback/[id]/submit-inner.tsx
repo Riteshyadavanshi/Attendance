@@ -7,33 +7,31 @@ import { useEffect, useState } from 'react';
 
 import { BackLink, Narrow, PageHeader } from '@/components/layout/page';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { FormField, Select, Textarea } from '@/components/ui/input';
+import { Card, CardContent } from '@/components/ui/card';
+import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { OptionSelect } from '@/components/ui/option-select';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useToast } from '@/components/ui/toast';
+import { Spinner } from '@/components/ui/spinner';
+import { Textarea } from '@/components/ui/textarea';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { useToast } from '@/hooks/use-toast';
 import { feedbackFormsApi, type FeedbackFormRecord } from '@/lib/api';
 import { cn } from '@/lib/utils';
 
 function RatingInput({ value, onChange }: { value: number; onChange: (v: number) => void }) {
   return (
-    <div className="flex gap-1.5">
+    <ToggleGroup
+      aria-label="Rating"
+      variant="outline"
+      value={value ? [String(value)] : []}
+      onValueChange={(next) => onChange(Number(next[0] ?? 0))}
+    >
       {[1, 2, 3, 4, 5].map((n) => (
-        <button
-          key={n}
-          type="button"
-          onClick={() => onChange(n)}
-          aria-label={`Rate ${n}`}
-          className="transition hover:scale-110"
-        >
-          <Star
-            className={cn(
-              'h-8 w-8',
-              n <= value ? 'fill-warning text-warning' : 'text-muted-foreground/40',
-            )}
-          />
-        </button>
+        <ToggleGroupItem key={n} value={String(n)} aria-label={`Rate ${n}`}>
+          <Star className={cn(n <= value ? 'fill-warning text-warning' : 'text-muted-foreground/40')} />
+        </ToggleGroupItem>
       ))}
-    </div>
+    </ToggleGroup>
   );
 }
 
@@ -59,6 +57,11 @@ export default function SubmitFeedbackInner() {
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const missing = form?.questions.find((q) => q.required && q.type === 'choice' && !answers[q.id]);
+    if (missing) {
+      toast.warning('Answer every required question.');
+      return;
+    }
     setSubmitting(true);
     try {
       await feedbackFormsApi.submit(id, answers);
@@ -84,7 +87,9 @@ export default function SubmitFeedbackInner() {
   if (!form) {
     return (
       <Card>
-        <p className="text-sm text-destructive">Form not found.</p>
+        <CardContent>
+          <p className="text-sm text-destructive">Form not found.</p>
+        </CardContent>
       </Card>
     );
   }
@@ -92,14 +97,16 @@ export default function SubmitFeedbackInner() {
   if (done || form.already_submitted) {
     return (
       <Narrow>
-        <Card className="flex flex-col items-center gap-3 py-12 text-center">
-          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-success/15 text-success">
-            <Star className="h-6 w-6" />
-          </span>
-          <p className="font-semibold text-foreground">Thanks for your feedback!</p>
-          <Link href="/feedback">
-            <Button variant="outline">Back to forms</Button>
-          </Link>
+        <Card>
+          <CardContent className="flex flex-col items-center gap-3 py-8 text-center">
+            <span className="flex size-12 items-center justify-center rounded-full bg-success/15 text-success">
+              <Star />
+            </span>
+            <p className="font-semibold">Thanks for your feedback!</p>
+            <Button render={<Link href="/feedback" />} nativeButton={false} variant="outline">
+              Back to forms
+            </Button>
+          </CardContent>
         </Card>
       </Narrow>
     );
@@ -108,53 +115,46 @@ export default function SubmitFeedbackInner() {
   return (
     <Narrow>
       <BackLink href="/feedback">Feedback</BackLink>
-      <PageHeader
-        title={title ?? form.title}
-        description={form.description ?? undefined}
-      />
+      <PageHeader title={title ?? form.title} description={form.description ?? undefined} />
 
       <form onSubmit={onSubmit} className="flex flex-col gap-4">
         {form.questions.map((q) => (
-          <Card key={q.id} className="border-l-4 border-l-primary/60">
-            <FormField
-              label={
-                <>
-                  {q.label}
-                  {q.required ? <span className="ml-1 text-destructive">*</span> : null}
-                </>
-              }
-            >
-              {q.type === 'text' && (
-                <Textarea
-                  value={String(answers[q.id] ?? '')}
-                  onChange={(e) => setAnswers((a) => ({ ...a, [q.id]: e.target.value }))}
-                  required={q.required}
-                />
-              )}
-              {q.type === 'rating' && (
-                <RatingInput
-                  value={Number(answers[q.id] ?? 0)}
-                  onChange={(v) => setAnswers((a) => ({ ...a, [q.id]: v }))}
-                />
-              )}
-              {q.type === 'choice' && q.options && (
-                <Select
-                  value={String(answers[q.id] ?? '')}
-                  onChange={(e) => setAnswers((a) => ({ ...a, [q.id]: e.target.value }))}
-                  required={q.required}
-                >
-                  <option value="">Select…</option>
-                  {q.options.map((o) => (
-                    <option key={o} value={o}>
-                      {o}
-                    </option>
-                  ))}
-                </Select>
-              )}
-            </FormField>
+          <Card key={q.id}>
+            <CardContent>
+              <FieldGroup>
+                <Field>
+                  <FieldLabel>
+                    {q.label}
+                    {q.required ? <span className="ml-1 text-destructive">*</span> : null}
+                  </FieldLabel>
+                  {q.type === 'text' && (
+                    <Textarea
+                      value={String(answers[q.id] ?? '')}
+                      onChange={(e) => setAnswers((a) => ({ ...a, [q.id]: e.target.value }))}
+                      required={q.required}
+                    />
+                  )}
+                  {q.type === 'rating' && (
+                    <RatingInput
+                      value={Number(answers[q.id] ?? 0)}
+                      onChange={(v) => setAnswers((a) => ({ ...a, [q.id]: v }))}
+                    />
+                  )}
+                  {q.type === 'choice' && q.options && (
+                    <OptionSelect
+                      value={String(answers[q.id] ?? '')}
+                      placeholder="Select…"
+                      options={q.options.map((o) => ({ value: o, label: o }))}
+                      onValueChange={(value) => setAnswers((a) => ({ ...a, [q.id]: value }))}
+                    />
+                  )}
+                </Field>
+              </FieldGroup>
+            </CardContent>
           </Card>
         ))}
         <Button type="submit" disabled={submitting} className="w-full">
+          {submitting ? <Spinner data-icon="inline-start" /> : null}
           {submitting ? 'Submitting…' : 'Submit feedback'}
         </Button>
       </form>

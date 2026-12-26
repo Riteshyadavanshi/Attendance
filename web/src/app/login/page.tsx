@@ -1,78 +1,66 @@
 'use client';
 
-import { Fingerprint, Loader2 } from 'lucide-react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
-import { ThemeToggle } from '@/components/layout/ThemeToggle';
+import { AuthFrame } from '@/components/auth/AuthFrame';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { FormField, Input } from '@/components/ui/input';
-import { useToast } from '@/components/ui/toast';
-import { authApi } from '@/lib/api';
-import type { Role } from '@/lib/constants';
-import { useAuthStore } from '@/stores/authStore';
+import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { Spinner } from '@/components/ui/spinner';
+import { useToast } from '@/hooks/use-toast';
+import { authApi, saveSession } from '@/lib/api';
+import { isHrRole } from '@/lib/roles';
 
 export default function LoginPage() {
   const router = useRouter();
   const toast = useToast();
-  const setAuth = useAuthStore((s) => s.setAuth);
-  const [email, setEmail] = useState('hr@demo.com');
-  const [password, setPassword] = useState('Demo@123');
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
 
   const onLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     try {
-      const data = await authApi.login(email, password);
-      setAuth(data.access_token, data.refresh_token, {
-        ...data.user,
-        roles: (data.user.roles ?? ['employee']) as Role[],
-      });
-      toast.success('Welcome back!');
-      router.replace('/');
+      const session = await authApi.login(identifier.trim(), password);
+      saveSession(session);
+      toast.success('Signed in.');
+      router.replace(isHrRole(session.user.roles ?? []) ? '/hr' : '/');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Login failed');
+      toast.error(err instanceof Error ? err.message : 'Sign in failed');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center bg-background p-4">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(60%_50%_at_50%_0%,color-mix(in_oklab,var(--primary)_18%,transparent),transparent)]" />
-      <div className="absolute right-4 top-4">
-        <ThemeToggle />
+    <AuthFrame title="Sign in" description="Use your SAP ID or official email.">
+      <form onSubmit={onLogin}>
+        <FieldGroup>
+          <Field>
+            <FieldLabel htmlFor="identifier">SAP ID or official email</FieldLabel>
+            <Input id="identifier" value={identifier} onChange={(e) => setIdentifier(e.target.value)} required autoComplete="username" />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="password">Password</FieldLabel>
+            <Input id="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" />
+          </Field>
+          <Button type="submit" disabled={loading}>
+            {loading ? <Spinner data-icon="inline-start" /> : null}
+            {loading ? 'Signing in…' : 'Sign in'}
+          </Button>
+        </FieldGroup>
+      </form>
+      <div className="mt-4 flex flex-col gap-2 text-sm">
+        <Link href="/activate" className="text-primary">
+          First time here? Activate your account
+        </Link>
+        <Link href="/forgot-password" className="text-primary">
+          Forgot password
+        </Link>
       </div>
-      <div className="relative w-full max-w-md">
-        <div className="mb-8 flex items-center gap-3">
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary text-primary-foreground">
-            <Fingerprint className="h-6 w-6" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-extrabold tracking-tight text-foreground">HR Attendance</h1>
-            <p className="text-sm text-muted-foreground">Sign in to your workspace</p>
-          </div>
-        </div>
-        <Card>
-          <form onSubmit={onLogin} className="flex flex-col gap-4">
-            <FormField label="Email">
-              <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-            </FormField>
-            <FormField label="Password">
-              <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-            </FormField>
-            <Button type="submit" className="w-full" disabled={loading}>
-              {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-              Sign in
-            </Button>
-          </form>
-          <p className="mt-4 text-center text-xs text-muted-foreground">
-            Demo: hr@demo.com / employee@demo.com — Demo@123
-          </p>
-        </Card>
-      </div>
-    </div>
+    </AuthFrame>
   );
 }

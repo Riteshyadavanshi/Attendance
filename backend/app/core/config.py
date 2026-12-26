@@ -30,6 +30,24 @@ class Settings(BaseSettings):
     mfa_issuer: str = "HR Attendance"
     check_in_early_buffer_minutes: int = 60
 
+    # Training compliance
+    training_required_days: int = 7
+    # Caps open selections, so nobody can select every course just to see its location.
+    training_max_open_selections: int = 3
+
+    # Email (OTP and reminders). With no SMTP_HOST, development logs emails instead.
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_from: str = "no-reply@localhost"
+    smtp_starttls: bool = True
+    portal_url: str = "http://localhost:3000"
+
+    otp_expire_minutes: int = 10
+    otp_max_attempts: int = 5
+    otp_resend_seconds: int = 60
+
 
 @lru_cache
 def get_settings() -> Settings:

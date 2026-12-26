@@ -1,5 +1,7 @@
 import { API_BASE_URL } from '@/lib/constants';
-import { useAuthStore } from '@/stores/authStore';
+import type { Role } from '@/lib/constants';
+import type { Enrollment, TrainingProgress } from '@/lib/training-api';
+import { useAuthStore, type AuthUser } from '@/stores/authStore';
 
 type RequestOptions = {
   method?: string;
@@ -7,12 +9,17 @@ type RequestOptions = {
   auth?: boolean;
 };
 
-// Distinguishes an expired/invalid session (log the user out) from an ordinary
-// permission denial (e.g. an employee hitting an HR-only endpoint).
-function isSessionExpired(status: number, message: string): boolean {
-  if (status === 401) return true;
-  if (status === 403) return /not authenticated|invalid token|user not found/i.test(message);
-  return false;
+type Session = {
+  access_token: string;
+  refresh_token: string;
+  user: Omit<AuthUser, 'roles'> & { roles: string[] };
+};
+
+export function saveSession(data: Session): void {
+  useAuthStore.getState().setAuth(data.access_token, data.refresh_token, {
+    ...data.user,
+    roles: (data.user.roles ?? ['employee']) as Role[],
+  });
 }
 
 function handleSessionExpired(): void {
@@ -23,52 +30,118 @@ function handleSessionExpired(): void {
   }
 }
 
-export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = 'GET', body, auth = true } = options;
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-  };
+let refreshing: Promise<boolean> | null = null;
 
-  if (auth) {
-    const token = useAuthStore.getState().accessToken;
-    if (token) headers.Authorization = `Bearer ${token}`;
-  }
-
-  const response = await fetch(`${API_BASE_URL}/api/v1${path}`, {
-    method,
-    headers,
-    body: body ? JSON.stringify(body) : undefined,
-  });
-
-  const json = await response.json();
-  if (!response.ok) {
-    const message = json?.error?.message || json?.detail || 'Request failed';
-    const msg = typeof message === 'string' ? message : JSON.stringify(message);
-    if (auth && isSessionExpired(response.status, msg)) {
-      handleSessionExpired();
-      throw new Error('Your session expired. Please sign in again.');
+/** Gets a new access token once, even when several requests fail together. */
+function refreshSession(): Promise<boolean> {
+  refreshing ??= (async () => {
+    const { refreshToken } = useAuthStore.getState();
+    if (!refreshToken) return false;
+    const response = await fetch(`${API_BASE_URL}/api/v1/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refresh_token: refreshToken }),
+    });
+    if (response.ok) {
+      saveSession((await response.json()).data);
+      return true;
     }
-    throw new Error(msg);
+    // A server fault is not an expired session, so do not sign the user out for it.
+    if (response.status >= 500) throw new Error('The server is not responding. Try again.');
+    return false;
+  })().finally(() => {
+    refreshing = null;
+  });
+  return refreshing;
+}
+
+function errorMessage(json: unknown, status: number): string {
+  const body = json as {
+    error?: { message?: string };
+    detail?: string | { msg?: string; loc?: (string | number)[] }[];
+  } | null;
+  if (body?.error?.message) return body.error.message;
+  if (typeof body?.detail === 'string') return body.detail;
+  if (Array.isArray(body?.detail) && body.detail[0]?.msg) {
+    const { loc, msg } = body.detail[0];
+    const field = String(loc?.[loc.length - 1] ?? '').replace(/_/g, ' ');
+    return field ? `${field}: ${msg}` : String(msg);
   }
-  return json.data as T;
+  return `Request failed (${status})`;
+}
+
+async function send(path: string, options: RequestOptions, retry = true): Promise<Response> {
+  const { method = 'GET', body, auth = true } = options;
+  const isForm = body instanceof FormData;
+  const headers: Record<string, string> = isForm ? {} : { 'Content-Type': 'application/json' };
+  const token = useAuthStore.getState().accessToken;
+  if (auth && token) headers.Authorization = `Bearer ${token}`;
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}/api/v1${path}`, {
+      method,
+      headers,
+      body: isForm ? body : body ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new Error('Could not reach the server. Check your connection and try again.');
+  }
+
+  if (auth && response.status === 401) {
+    if (retry && (await refreshSession())) return send(path, options, false);
+    handleSessionExpired();
+    throw new Error('Your session expired. Please sign in again.');
+  }
+  if (!response.ok) {
+    throw new Error(errorMessage(await response.json().catch(() => null), response.status));
+  }
+  return response;
+}
+
+export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const response = await send(path, options);
+  return (await response.json()).data as T;
+}
+
+/** Downloads a report. A plain link cannot send the access token. */
+export async function downloadFile(path: string): Promise<void> {
+  const response = await send(path, {});
+  const name = /filename="?([^";]+)"?/.exec(response.headers.get('Content-Disposition') ?? '')?.[1];
+  saveBlob(await response.blob(), name ?? 'report.csv');
+}
+
+export function saveBlob(blob: Blob, name: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function queryString(params: Record<string, string | number | boolean | undefined>): string {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== '') query.set(key, String(value));
+  }
+  const text = query.toString();
+  return text ? `?${text}` : '';
 }
 
 export const authApi = {
-  login: (email: string, password: string) =>
-    apiRequest<{
-      access_token: string;
-      refresh_token: string;
-      user: {
-        id: string;
-        email: string;
-        roles: string[];
-        organization_id: string;
-        employee_id: string | null;
-        full_name: string | null;
-      };
-    }>('/auth/login', {
+  login: (identifier: string, password: string) =>
+    apiRequest<Session>('/auth/login', {
       method: 'POST',
-      body: { email, password },
+      body: { identifier, password },
+      auth: false,
+    }),
+  requestCode: (identifier: string) =>
+    apiRequest<null>('/auth/otp/request', { method: 'POST', body: { identifier }, auth: false }),
+  setPassword: (identifier: string, code: string, password: string) =>
+    apiRequest<null>('/auth/otp/confirm', {
+      method: 'POST',
+      body: { identifier, code, password },
       auth: false,
     }),
 };
@@ -134,12 +207,22 @@ export type EmployeeRecord = {
   id: string;
   employee_code: string;
   full_name: string;
+  cadre: string | null;
+  zone: string | null;
+  workplace: string | null;
   designation: string | null;
   mobile: string | null;
   department_id: string | null;
   face_enrolled: boolean;
   is_active: boolean;
+  is_activated: boolean;
   email: string | null;
+};
+
+export type EmployeeDetail = {
+  employee: EmployeeRecord;
+  progress: TrainingProgress;
+  trainings: Enrollment[];
 };
 
 export type EmployeePage = {
@@ -150,40 +233,57 @@ export type EmployeePage = {
   has_more: boolean;
 };
 
+export type EmployeeFilters = {
+  page?: number;
+  limit?: number;
+  search?: string;
+  cadre?: string;
+  zone?: string;
+  active?: boolean;
+};
+
+export type ImportResult = {
+  dry_run: boolean;
+  created: number;
+  updated: number;
+  unchanged: number;
+  error_count: number;
+  errors: RowError[];
+};
+
+export type RowError = { row: number; sap_id: string; message: string };
+
 export const employeesApi = {
-  list: async (page = 1, limit = 20, search = ''): Promise<EmployeePage> => {
-    const query = new URLSearchParams({ page: String(page), limit: String(limit) });
-    if (search.trim()) query.set('search', search.trim());
-    const data = await apiRequest<EmployeePage | EmployeeRecord[]>(`/employees?${query.toString()}`);
-    if (Array.isArray(data)) {
-      return {
-        items: data,
-        page: 1,
-        limit: data.length,
-        total: data.length,
-        has_more: false,
-      };
-    }
-    return {
-      page: data?.page ?? page,
-      limit: data?.limit ?? limit,
-      total: data?.total ?? 0,
-      has_more: data?.has_more ?? false,
-      items: data?.items ?? [],
-    };
-  },
+  list: (filters: EmployeeFilters) => apiRequest<EmployeePage>(`/employees${queryString(filters)}`),
+  get: (id: string) => apiRequest<EmployeeDetail>(`/employees/${id}`),
   create: (payload: {
     email: string;
-    password: string;
+    password?: string;
     employee_code: string;
     full_name: string;
+    cadre?: string;
+    zone?: string;
+    workplace?: string;
     designation?: string;
     mobile?: string;
     gender?: string;
     date_of_birth?: string;
-    location?: string;
     roles?: string[];
   }) => apiRequest<EmployeeRecord>('/employees', { method: 'POST', body: payload }),
+  update: (
+    id: string,
+    payload: Partial<
+      Pick<
+        EmployeeRecord,
+        'full_name' | 'cadre' | 'zone' | 'workplace' | 'designation' | 'mobile' | 'is_active'
+      >
+    >,
+  ) => apiRequest<EmployeeRecord>(`/employees/${id}`, { method: 'PATCH', body: payload }),
+  importCsv: (file: File, dryRun: boolean) => {
+    const body = new FormData();
+    body.append('file', file);
+    return apiRequest<ImportResult>(`/employees/import?dry_run=${dryRun}`, { method: 'POST', body });
+  },
   me: () => apiRequest<EmployeeProfile>('/employees/me'),
   updateMe: (payload: { gender?: string | null; date_of_birth?: string | null; location?: string | null }) =>
     apiRequest<EmployeeProfile>('/employees/me', { method: 'PATCH', body: payload }),
@@ -193,6 +293,10 @@ export type EmployeeProfile = {
   id: string;
   employee_code: string;
   full_name: string;
+  cadre: string | null;
+  zone: string | null;
+  workplace: string | null;
+  mobile: string | null;
   designation: string | null;
   department_id: string | null;
   department_name: string | null;
@@ -252,7 +356,11 @@ export const attendanceRulesApi = {
 
 export const officeLocationApi = {
   list: () => apiRequest<OfficeLocation[]>('/office-locations'),
-  current: () => apiRequest<OfficeLocation | null>('/office-locations/current'),
+  /** The office that applies at this position. */
+  current: (latitude: number, longitude: number) =>
+    apiRequest<OfficeLocation | null>(
+      `/office-locations/current${queryString({ latitude, longitude })}`,
+    ),
   save: (payload: {
     name: string;
     latitude: number;
@@ -362,4 +470,62 @@ export const feedbackFormsApi = {
   popupPending: () => apiRequest<FeedbackFormRecord[]>('/feedback-forms/popup-pending'),
   dismissPopup: (id: string) =>
     apiRequest<void>(`/feedback-forms/${id}/dismiss-popup`, { method: 'POST' }),
+};
+
+export type LeaveRecord = {
+  id: string;
+  employee_name: string;
+  sap_id: string;
+  leave_type: string;
+  start_date: string;
+  end_date: string;
+  status: string;
+  reason: string | null;
+};
+
+export type HrDashboard = {
+  date: string;
+  cycle_year: string;
+  required_days: number;
+  today: {
+    total_employees: number;
+    present: number;
+    on_training: number;
+    absent: number;
+    late: number;
+    half_day: number;
+    attendance_rate: number;
+  };
+  attendance_trend: {
+    date: string;
+    present: number;
+    on_training: number;
+    absent: number;
+    late: number;
+    half_day: number;
+  }[];
+  training: {
+    compliance_rate: number;
+    compliant_employees: number;
+    total_employees: number;
+    by_cadre: { name: string; compliant: number; pending: number }[];
+    by_zone: { name: string; compliant: number; pending: number }[];
+    popularity: { title: string; selected: number; completed: number }[];
+  };
+  days_distribution: { days: string; employees: number }[];
+  leave: { pending: number; approved: number; rejected: number };
+  late_leaders: { name: string; sap_id: string; late_days: number }[];
+  decisions: { priority: 'high' | 'medium' | 'low'; title: string; detail: string; href: string }[];
+};
+
+export const hrDashboardApi = {
+  get: () => apiRequest<HrDashboard>('/hr/dashboard'),
+};
+
+export const leaveApi = {
+  list: () => apiRequest<LeaveRecord[]>('/leave'),
+  apply: (payload: { leave_type: string; start_date: string; end_date: string; reason: string }) =>
+    apiRequest<{ id: string }>('/leave', { method: 'POST', body: payload }),
+  decide: (id: string, status: 'approved' | 'rejected') =>
+    apiRequest<{ id: string }>(`/leave/${id}?status=${status}`, { method: 'PATCH' }),
 };

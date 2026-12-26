@@ -5,8 +5,9 @@ import { useEffect, useRef, useState } from 'react';
 import { IdentityForm, type IdentityFormHandle } from '@/components/face/IdentityForm';
 import { PageHeader } from '@/components/layout/page';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { useToast } from '@/components/ui/toast';
+import { Card, CardContent } from '@/components/ui/card';
+import { Spinner } from '@/components/ui/spinner';
+import { useToast } from '@/hooks/use-toast';
 import { useLiveFaceValidation } from '@/hooks/useFaceLandmarker';
 import { useWebcam } from '@/hooks/useWebcam';
 import { faceApi } from '@/lib/api';
@@ -92,13 +93,16 @@ export default function FaceEnrollPage() {
       />
 
       <Card>
-        <IdentityForm
-          ref={identityRef}
-          description="Confirm your details before enrolling your face. Employee ID can't be changed."
-        />
+        <CardContent>
+          <IdentityForm
+            ref={identityRef}
+            description="Confirm your details before enrolling your face. Employee ID can't be changed."
+          />
+        </CardContent>
       </Card>
 
-      <Card className="flex flex-col gap-4">
+      <Card>
+        <CardContent className="flex flex-col gap-4">
         <div>
           <p className="font-semibold text-primary">
             Step {step + 1}/{ANGLES.length}: {current.label}
@@ -106,7 +110,7 @@ export default function FaceEnrollPage() {
           <p className="text-sm text-muted-foreground">{current.hint}</p>
         </div>
 
-        <div className="overflow-hidden rounded-xl border border-border bg-slate-950">
+        <div className="overflow-hidden rounded-xl border border-border bg-foreground">
           {preview ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
@@ -148,10 +152,12 @@ export default function FaceEnrollPage() {
           </Button>
           {allCaptured && (
             <Button variant="secondary" onClick={onSubmit} disabled={submitting}>
+              {submitting ? <Spinner data-icon="inline-start" /> : null}
               {submitting ? 'Submitting…' : 'Submit enrollment'}
             </Button>
           )}
         </div>
+        </CardContent>
       </Card>
     </>
   );

@@ -6,12 +6,14 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { HrGuard } from '@/components/layout/HrGuard';
 import { PageHeader } from '@/components/layout/page';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { ConfirmDialog } from '@/components/ui/dialog';
+import { Card, CardAction, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { IconTooltip } from '@/components/ui/icon-tooltip';
+import { EmptyState } from '@/components/ui/state';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useToast } from '@/components/ui/toast';
+import { StatusBadge } from '@/components/ui/status-badge';
+import { useToast } from '@/hooks/use-toast';
 import { feedbackFormsApi, type FeedbackFormRecord } from '@/lib/api';
 
 export default function HRFeedbackListPage() {
@@ -54,102 +56,77 @@ export default function HRFeedbackListPage() {
 
   return (
     <HrGuard>
-      <>
-        <PageHeader
-          title="Feedback forms"
-          description="Create, edit, and analyze employee feedback."
-          actions={
-            <Link href="/hr/feedback/new">
-              <Button>
-                <Plus className="h-4 w-4" /> Create form
-              </Button>
-            </Link>
-          }
-        />
+      <PageHeader
+        title="Feedback forms"
+        description="Create, edit, and analyze employee feedback."
+        actions={
+          <Button render={<Link href="/hr/feedback/new" />} nativeButton={false}>
+            <Plus data-icon="inline-start" /> Create form
+          </Button>
+        }
+      />
 
-        {loading ? (
-          <div className="grid gap-3 sm:grid-cols-2">
-            {[0, 1, 2, 3].map((i) => (
-              <Skeleton key={i} className="h-28 w-full" />
-            ))}
-          </div>
-        ) : forms.length === 0 ? (
-          <Card className="flex flex-col items-center gap-3 py-12 text-center">
-            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
-              <MessageSquarePlus className="h-6 w-6" />
-            </span>
-            <div>
-              <p className="font-semibold text-foreground">No feedback forms yet</p>
-              <p className="text-sm text-muted-foreground">Create your first Google-Forms-style survey.</p>
-            </div>
-            <Link href="/hr/feedback/new">
-              <Button>
-                <Plus className="h-4 w-4" /> Create form
-              </Button>
-            </Link>
-          </Card>
-        ) : (
-          <div className="grid gap-3 sm:grid-cols-2">
-            {forms.map((f) => {
-              const locked = f.response_count > 0;
-              return (
-                <Card key={f.id} className="flex flex-col gap-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <Link href={`/hr/feedback/${f.id}`} className="min-w-0 flex-1">
-                      <p className="truncate font-semibold text-foreground hover:text-primary">{f.title}</p>
-                      {f.description && (
-                        <p className="mt-0.5 line-clamp-2 text-sm text-muted-foreground">{f.description}</p>
-                      )}
+      {loading ? (
+        <div className="grid gap-3 sm:grid-cols-2">
+          {[0, 1, 2, 3].map((i) => (
+            <Skeleton key={i} className="h-28 w-full" />
+          ))}
+        </div>
+      ) : forms.length === 0 ? (
+        <EmptyState title="No feedback forms yet">
+          <Button render={<Link href="/hr/feedback/new" />} nativeButton={false}>
+            <MessageSquarePlus data-icon="inline-start" /> Create form
+          </Button>
+        </EmptyState>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2">
+          {forms.map((f) => {
+            const locked = f.response_count > 0;
+            return (
+              <Card key={f.id}>
+                <CardHeader>
+                  <CardTitle>
+                    <Link href={`/hr/feedback/${f.id}`} className="hover:text-primary">
+                      {f.title}
                     </Link>
-                    <Badge tone={f.is_active ? 'success' : 'muted'}>{f.is_active ? 'Active' : 'Closed'}</Badge>
-                  </div>
-
+                  </CardTitle>
+                  <CardAction>
+                    <StatusBadge tone={f.is_active ? 'success' : 'muted'}>{f.is_active ? 'Active' : 'Closed'}</StatusBadge>
+                  </CardAction>
+                </CardHeader>
+                <CardContent className="flex flex-col gap-2">
+                  {f.description ? <p className="line-clamp-2 text-sm text-muted-foreground">{f.description}</p> : null}
                   <div className="flex items-center gap-3 text-sm text-muted-foreground">
                     <span className="inline-flex items-center gap-1">
-                      <Users className="h-4 w-4" /> {f.response_count} response{f.response_count === 1 ? '' : 's'}
+                      <Users /> {f.response_count} response{f.response_count === 1 ? '' : 's'}
                     </span>
-                    <span>·</span>
                     <span>{f.questions.length} question{f.questions.length === 1 ? '' : 's'}</span>
                   </div>
-
-                  <div className="mt-auto flex items-center gap-2 pt-1">
-                    <Link href={`/hr/feedback/${f.id}`} className="flex-1">
-                      <Button variant="outline" size="sm" className="w-full">
-                        View results
-                      </Button>
-                    </Link>
-                    {locked ? (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        disabled
-                        title="Cannot edit a form that already has responses"
-                      >
-                        <Lock className="h-4 w-4" /> Edit
-                      </Button>
-                    ) : (
-                      <Link href={`/hr/feedback/${f.id}/edit`}>
-                        <Button variant="ghost" size="sm">
-                          <FileEdit className="h-4 w-4" /> Edit
-                        </Button>
-                      </Link>
-                    )}
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="text-destructive hover:bg-destructive/10"
-                      onClick={() => setToDelete(f)}
-                      aria-label="Delete form"
-                    >
-                      <Trash2 className="h-4 w-4" />
+                </CardContent>
+                <CardFooter className="gap-2">
+                  <Button render={<Link href={`/hr/feedback/${f.id}`} />} nativeButton={false} variant="outline" size="sm" className="flex-1">
+                    View results
+                  </Button>
+                  {locked ? (
+                    <Button variant="ghost" size="sm" disabled title="Cannot edit a form that already has responses">
+                      <Lock data-icon="inline-start" /> Edit
                     </Button>
-                  </div>
-                </Card>
-              );
-            })}
-          </div>
-        )}
-      </>
+                  ) : (
+                    <Button render={<Link href={`/hr/feedback/${f.id}/edit`} />} nativeButton={false} variant="ghost" size="sm">
+                      <FileEdit data-icon="inline-start" /> Edit
+                    </Button>
+                  )}
+                  <IconTooltip label="Delete form">
+                    <Button variant="ghost" size="icon" onClick={() => setToDelete(f)} aria-label="Delete form">
+                      <Trash2 />
+                    </Button>
+                  </IconTooltip>
+                </CardFooter>
+              </Card>
+            );
+          })}
+        </div>
+      )}
 
       <ConfirmDialog
         open={Boolean(toDelete)}
@@ -161,7 +138,7 @@ export default function HRFeedbackListPage() {
             ? `"${toDelete.title}" and its ${toDelete.response_count} response${
                 toDelete.response_count === 1 ? '' : 's'
               } will be permanently deleted.`
-            : ''
+            : undefined
         }
         confirmLabel="Delete"
         destructive

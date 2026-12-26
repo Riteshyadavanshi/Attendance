@@ -8,9 +8,9 @@ import { FeedbackFormBuilder, type FeedbackFormDraft } from '@/components/feedba
 import { HrGuard } from '@/components/layout/HrGuard';
 import { BackLink, Narrow, PageHeader } from '@/components/layout/page';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useToast } from '@/components/ui/toast';
+import { useToast } from '@/hooks/use-toast';
 import { feedbackFormsApi, type FeedbackFormRecord } from '@/lib/api';
 
 export default function EditFeedbackPage() {
@@ -64,21 +64,25 @@ export default function EditFeedbackPage() {
           </div>
         ) : !form ? (
           <Card>
-            <p className="text-sm text-destructive">Form not found.</p>
+            <CardContent>
+              <p className="text-sm text-destructive">Form not found.</p>
+            </CardContent>
           </Card>
         ) : locked ? (
-          <Card className="flex flex-col items-center gap-3 py-8 text-center">
-            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-warning/15 text-warning">
-              <Lock className="h-6 w-6" />
-            </span>
-            <p className="font-semibold text-foreground">This form is locked</p>
-            <p className="text-sm text-muted-foreground">
-              It already has {form.response_count} response{form.response_count === 1 ? '' : 's'}, so the
-              questions can no longer be edited. Delete it and create a new one if you need changes.
-            </p>
-            <Button variant="outline" onClick={() => router.push(`/hr/feedback/${id}`)}>
-              View responses
-            </Button>
+          <Card>
+            <CardContent className="flex flex-col items-center gap-3 py-4 text-center">
+              <span className="flex size-12 items-center justify-center rounded-full bg-warning/15 text-warning">
+                <Lock />
+              </span>
+              <p className="font-semibold">This form is locked</p>
+              <p className="text-sm text-muted-foreground">
+                It already has {form.response_count} response{form.response_count === 1 ? '' : 's'}, so the
+                questions can no longer be edited. Delete it and create a new one if you need changes.
+              </p>
+              <Button variant="outline" onClick={() => router.push(`/hr/feedback/${id}`)}>
+                View responses
+              </Button>
+            </CardContent>
           </Card>
         ) : (
           <FeedbackFormBuilder

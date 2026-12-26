@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { FeedbackFormBuilder, type FeedbackFormDraft } from '@/components/feedback/FeedbackFormBuilder';
 import { HrGuard } from '@/components/layout/HrGuard';
 import { BackLink, Narrow, PageHeader } from '@/components/layout/page';
-import { useToast } from '@/components/ui/toast';
+import { useToast } from '@/hooks/use-toast';
 import { feedbackFormsApi } from '@/lib/api';
 
 export default function CreateFeedbackPage() {

@@ -2,7 +2,7 @@
 
 import asyncio
 import sys
-from datetime import time
+from datetime import date, time, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))
@@ -20,20 +20,55 @@ from app.models import (
     OfficeLocation,
     Organization,
     Role,
+    Training,
+    TrainingEnrollment,
+    TrainingFeedback,
     User,
     UserRole,
 )
+from app.services.accounts import UNUSABLE_PASSWORD
+from app.services.training import cycle_for
 
 settings = get_settings()
-engine = create_async_engine(settings.database_url, echo=True)
+engine = create_async_engine(settings.database_url, echo=False)
 Session = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
 ROLES = ["employee", "hr"]
 
+# email, role, SAP ID, name, cadre, zone. The last group is not activated yet.
 USERS = [
-    ("hr@demo.com", "hr", "HR001", "HR Admin"),
-    ("employee@demo.com", "employee", "EMP001", "Demo Employee"),
+    ("hr@demo.com", "hr", "HR001", "HR Admin", "HR", "Mumbai"),
+    ("employee@demo.com", "employee", "EMP001", "Demo Employee", "IT", "Pune"),
+    ("sneha@demo.com", "employee", "EMP002", "Sneha Kulkarni", "Civil", "Nagpur"),
+    ("amit@demo.com", "employee", "EMP003", "Amit Deshmukh", "Electrical", "Nashik"),
+    ("priya@demo.com", "employee", "EMP004", "Priya Shinde", "Finance", "Mumbai"),
 ]
+NOT_ACTIVATED = [
+    ("rahul@demo.com", "employee", "EMP005", "Rahul Pawar", "Civil", "Aurangabad"),
+    ("meera@demo.com", "employee", "EMP006", "Meera Joshi", "Admin", "Amravati"),
+]
+
+# title, category, days, location, description
+TRAININGS = [
+    ("Advanced Excel for Office Work", "Technical/Functional", 2, "Computer Lab, Pune",
+     "Formulas, pivot tables and clean reports for daily office work."),
+    ("Public Procurement Rules", "Technical/Functional", 3, "Training Hall 2, Mumbai",
+     "Tendering, evaluation and contract management under current rules."),
+    ("Electrical Safety Practices", "Technical/Functional", 3, "Field Centre, Nashik",
+     "Safe isolation, protective equipment and incident reporting."),
+    ("Leadership and Team Building", "Behavioral", 5, "Yashada, Pune",
+     "Lead teams, give feedback and handle conflict at work."),
+    ("Citizen Communication", "Behavioral", 2, "Zonal Office, Nagpur",
+     "Clear and respectful communication with the public."),
+    ("Stress and Time Management", "Behavioral", 1, "Conference Room, Mumbai",
+     "Simple methods to plan the day and manage pressure."),
+]
+
+# SAP ID, training number, days ago completed, rating
+COMPLETED = [
+    ("EMP002", 1, 60, 4), ("EMP002", 3, 30, 5),
+    ("EMP003", 2, 45, 4), ("EMP004", 0, 20, 5), ("EMP004", 3, 10, None),
+]  # fmt: skip
 
 
 async def init_db():
@@ -99,11 +134,15 @@ async def seed():
             )
         )
 
-        for email, role_name, code, full_name in USERS:
+        employees: dict[str, Employee] = {}
+        for person in [*USERS, *NOT_ACTIVATED]:
+            email, role_name, code, full_name, cadre, zone = person
+            activated = person in USERS
             user = User(
                 organization_id=org.id,
                 email=email,
-                password_hash=hash_password("Demo@123"),
+                password_hash=hash_password("Demo@123") if activated else UNUSABLE_PASSWORD,
+                is_activated=activated,
             )
             db.add(user)
             await db.flush()
@@ -118,10 +157,49 @@ async def seed():
                 department_id=dept.id,
                 employee_code=code,
                 full_name=full_name,
+                cadre=cadre,
+                zone=zone,
+                workplace=f"{zone} Zonal Office",
                 designation=role_name.replace("_", " ").title(),
-                face_enrolled=role_name == "employee",
             )
             db.add(emp)
+            employees[code] = emp
+
+        trainings = [
+            Training(
+                organization_id=org.id,
+                title=title,
+                category=category,
+                duration_days=days,
+                location=place,
+                description=description,
+            )
+            for title, category, days, place, description in TRAININGS
+        ]
+        db.add_all(trainings)
+        await db.flush()
+        for code, number, days_ago, rating in COMPLETED:
+            day = date.today() - timedelta(days=days_ago)
+            enrollment = TrainingEnrollment(
+                organization_id=org.id,
+                employee_id=employees[code].id,
+                training_id=trainings[number].id,
+                status="Completed",
+                selected_date=day - timedelta(days=14),
+                completion_date=day,
+                days_credited=trainings[number].duration_days,
+                cycle_year=cycle_for(day),
+            )
+            db.add(enrollment)
+            await db.flush()
+            if rating:
+                db.add(
+                    TrainingFeedback(
+                        enrollment_id=enrollment.id,
+                        rating=rating,
+                        comments="Useful and practical sessions.",
+                    )
+                )
 
         await db.commit()
         print("Seed data created.")

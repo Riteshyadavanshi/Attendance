@@ -1,8 +1,9 @@
 const COOKIE_NAME = 'hr_token';
 
-export function setAuthCookie(token: string) {
+// Only tells the route guard that a session exists. The API checks the real token.
+export function setAuthCookie() {
   if (typeof document === 'undefined') return;
-  document.cookie = `${COOKIE_NAME}=${encodeURIComponent(token)}; path=/; max-age=${60 * 60 * 24 * 7}; SameSite=Lax`;
+  document.cookie = `${COOKIE_NAME}=1; path=/; max-age=${60 * 60 * 24 * 7}; SameSite=Lax`;
 }
 
 export function clearAuthCookie() {

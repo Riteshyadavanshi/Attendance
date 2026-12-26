@@ -1,7 +1,7 @@
 from datetime import date
 from uuid import UUID
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import AliasChoices, BaseModel, EmailStr, Field
 
 
 class APIResponse(BaseModel):
@@ -11,9 +11,25 @@ class APIResponse(BaseModel):
 
 
 class LoginRequest(BaseModel):
-    email: EmailStr
-    password: str
-    mfa_code: str | None = None
+    # SAP ID or email. The mobile app still sends this as "email".
+    identifier: str = Field(
+        min_length=1, max_length=255, validation_alias=AliasChoices("identifier", "email")
+    )
+    password: str = Field(max_length=128)
+
+
+class RefreshRequest(BaseModel):
+    refresh_token: str
+
+
+class OtpRequest(BaseModel):
+    identifier: str = Field(min_length=1, max_length=255)
+
+
+class SetPasswordRequest(BaseModel):
+    identifier: str = Field(min_length=1, max_length=255)
+    code: str = Field(min_length=6, max_length=6)
+    password: str = Field(min_length=8, max_length=72)
 
 
 class TokenResponse(BaseModel):
@@ -66,22 +82,39 @@ class DepartmentOut(BaseModel):
 
 class EmployeeCreate(BaseModel):
     email: EmailStr
-    password: str = Field(min_length=8)
-    employee_code: str
-    full_name: str
+    # Without a password, the employee activates the account by email OTP.
+    password: str | None = Field(default=None, min_length=8, max_length=72)
+    employee_code: str = Field(min_length=1, max_length=50, pattern=r"^[^@]+$")
+    full_name: str = Field(min_length=1, max_length=255)
+    cadre: str | None = Field(default=None, max_length=100)
+    zone: str | None = Field(default=None, max_length=100)
+    workplace: str | None = Field(default=None, max_length=255)
     department_id: UUID | None = None
     designation: str | None = None
     mobile: str | None = None
     gender: str | None = None
     date_of_birth: date | None = None
     location: str | None = None
-    roles: list[str] = ["employee"]
+    roles: list[str] = Field(default=["employee"], min_length=1)
+
+
+class EmployeeUpdate(BaseModel):
+    full_name: str | None = Field(default=None, min_length=1, max_length=255)
+    cadre: str | None = Field(default=None, max_length=100)
+    zone: str | None = Field(default=None, max_length=100)
+    workplace: str | None = Field(default=None, max_length=255)
+    designation: str | None = Field(default=None, max_length=255)
+    mobile: str | None = Field(default=None, max_length=20)
+    is_active: bool | None = None
 
 
 class EmployeeOut(BaseModel):
     id: UUID
     employee_code: str
     full_name: str
+    cadre: str | None = None
+    zone: str | None = None
+    workplace: str | None = None
     designation: str | None
     mobile: str | None
     department_id: UUID | None
@@ -101,6 +134,10 @@ class EmployeeProfileOut(BaseModel):
     id: UUID
     employee_code: str
     full_name: str
+    cadre: str | None = None
+    zone: str | None = None
+    workplace: str | None = None
+    mobile: str | None = None
     designation: str | None = None
     department_id: UUID | None = None
     department_name: str | None = None
@@ -121,17 +158,17 @@ class EmployeeProfileUpdate(BaseModel):
 
 
 class OfficeLocationCreate(BaseModel):
-    name: str
-    latitude: float
-    longitude: float
-    radius_meters: int = 300
+    name: str = Field(min_length=1, max_length=255)
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+    radius_meters: int = Field(default=300, ge=10, le=10_000)
 
 
 class OfficeLocationUpdate(BaseModel):
-    name: str | None = None
-    latitude: float | None = None
-    longitude: float | None = None
-    radius_meters: int | None = None
+    name: str | None = Field(default=None, min_length=1, max_length=255)
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
+    radius_meters: int | None = Field(default=None, ge=10, le=10_000)
     is_active: bool | None = None
 
 
@@ -188,13 +225,6 @@ class LeaveCreate(BaseModel):
     start_date: str
     end_date: str
     reason: str
-
-
-class TrainingCreate(BaseModel):
-    title: str
-    description: str | None = None
-    trainer_name: str | None = None
-    materials_url: str | None = None
 
 
 class FeedbackCreate(BaseModel):

@@ -35,7 +35,7 @@ export const useAuthStore = create<AuthState>()(
       hydrated: false,
       setHydrated: (v) => set({ hydrated: v }),
       setAuth: (accessToken, refreshToken, user) => {
-        setAuthCookie(accessToken);
+        setAuthCookie();
         set({ accessToken, refreshToken, user, hydrated: true });
       },
       logout: () => {
@@ -59,7 +59,7 @@ export const useAuthStore = create<AuthState>()(
         user: s.user,
       }),
       onRehydrateStorage: () => (state) => {
-        if (state?.accessToken) setAuthCookie(state.accessToken);
+        if (state?.accessToken) setAuthCookie();
         useAuthStore.getState().setHydrated(true);
       },
     },

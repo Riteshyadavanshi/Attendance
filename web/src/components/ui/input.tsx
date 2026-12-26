@@ -1,59 +1,19 @@
-import { cn } from '@/lib/utils';
+import * as React from "react"
+import { Input as InputPrimitive } from "@base-ui/react/input"
+import { cn } from "cn"
 
-const fieldClasses =
-  'w-full rounded-lg border border-input bg-card px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/40 disabled:opacity-50';
-
-export function Input({ className, ...props }: React.InputHTMLAttributes<HTMLInputElement>) {
-  return <input className={cn(fieldClasses, className)} {...props} />;
-}
-
-export function Textarea({
-  className,
-  ...props
-}: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  return <textarea className={cn(fieldClasses, 'min-h-20 resize-y', className)} {...props} />;
-}
-
-export function Select({
-  className,
-  children,
-  ...props
-}: React.SelectHTMLAttributes<HTMLSelectElement>) {
+function Input({ className, type, ...props }: React.ComponentProps<"input">) {
   return (
-    <select className={cn(fieldClasses, 'cursor-pointer pr-8', className)} {...props}>
-      {children}
-    </select>
-  );
+    <InputPrimitive
+      type={type}
+      data-slot="input"
+      className={cn(
+        "h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-base transition-colors outline-none file:inline-flex file:h-6 file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-input/50 disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30 dark:disabled:bg-input/80 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40",
+        className
+      )}
+      {...props}
+    />
+  )
 }
 
-export function Label({
-  children,
-  className,
-  ...props
-}: React.LabelHTMLAttributes<HTMLLabelElement>) {
-  return (
-    <label className={cn('block text-sm font-medium text-foreground', className)} {...props}>
-      {children}
-    </label>
-  );
-}
-
-export function FormField({
-  label,
-  children,
-  hint,
-  className,
-}: {
-  label?: React.ReactNode;
-  children: React.ReactNode;
-  hint?: string;
-  className?: string;
-}) {
-  return (
-    <div className={cn('flex flex-col gap-1.5', className)}>
-      {label && <Label>{label}</Label>}
-      {children}
-      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
-    </div>
-  );
-}
+export { Input }

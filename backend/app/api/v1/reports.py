@@ -5,6 +5,7 @@ import uuid
 from fastapi import APIRouter, Depends
 
 from app.core.deps import CurrentUser, require_roles
+from app.core.roles import HR_ROLES
 from app.schemas import APIResponse
 
 router = APIRouter()
@@ -12,7 +13,7 @@ router = APIRouter()
 
 @router.post("/generate")
 async def generate_report(
-    user: Annotated[CurrentUser, Depends(require_roles("hr_manager", "head_hr", "super_admin"))],
+    user: Annotated[CurrentUser, Depends(require_roles(*HR_ROLES))],
     type: str = "attendance",
     format: str = "xlsx",
 ):
@@ -25,7 +26,7 @@ async def generate_report(
 @router.get("/{report_id}")
 async def get_report(
     report_id: str,
-    user: Annotated[CurrentUser, Depends(require_roles("hr_manager", "head_hr", "super_admin"))],
+    user: Annotated[CurrentUser, Depends(require_roles(*HR_ROLES))],
 ):
     return APIResponse(
         data={"report_id": report_id, "status": "ready", "download_url": None}

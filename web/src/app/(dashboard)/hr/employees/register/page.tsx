@@ -6,117 +6,115 @@ import { useState } from 'react';
 import { HrGuard } from '@/components/layout/HrGuard';
 import { PageHeader } from '@/components/layout/page';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { FormField, Input, Select } from '@/components/ui/input';
-import { useToast } from '@/components/ui/toast';
+import { Card, CardContent } from '@/components/ui/card';
+import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { OptionSelect } from '@/components/ui/option-select';
+import { Spinner } from '@/components/ui/spinner';
+import { useToast } from '@/hooks/use-toast';
 import { employeesApi } from '@/lib/api';
-
-const FIELD_LABELS: Record<string, string> = {
-  full_name: 'Full name',
-  email: 'Email',
-  password: 'Password',
-  employee_code: 'Employee code',
-  designation: 'Designation',
-  mobile: 'Mobile',
-};
 
 export default function RegisterEmployeePage() {
   const router = useRouter();
   const toast = useToast();
   const [form, setForm] = useState({
     email: '',
-    password: 'Demo@123',
     employee_code: '',
     full_name: '',
+    cadre: '',
+    zone: '',
+    workplace: '',
     designation: '',
     mobile: '',
-    gender: '',
-    date_of_birth: '',
-    location: '',
-    roles: ['employee'] as string[],
+    roles: ['employee'],
   });
   const [loading, setLoading] = useState(false);
 
-  const onSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
-    try {
-      await employeesApi.create({
-        ...form,
-        gender: form.gender || undefined,
-        date_of_birth: form.date_of_birth || undefined,
-        location: form.location || undefined,
-      });
-      toast.success('Employee registered.');
-      router.push('/hr/employees');
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Registration failed');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   return (
     <HrGuard>
-      <>
-        <PageHeader title="Register employee" description="Create a new employee account." />
-        <Card>
-          <form onSubmit={onSubmit} className="flex flex-col gap-4">
-            {(['full_name', 'email', 'password', 'employee_code', 'designation', 'mobile'] as const).map(
-              (field) => (
-                <FormField key={field} label={FIELD_LABELS[field] ?? field}>
-                  <Input
-                    value={form[field]}
-                    onChange={(e) => setForm((f) => ({ ...f, [field]: e.target.value }))}
-                    required={['full_name', 'email', 'password', 'employee_code'].includes(field)}
-                    type={field === 'password' ? 'password' : field === 'email' ? 'email' : 'text'}
-                  />
-                </FormField>
-              ),
-            )}
-            <div className="grid gap-4 sm:grid-cols-2">
-              <FormField label="Gender">
-                <Select
-                  value={form.gender}
-                  onChange={(e) => setForm((f) => ({ ...f, gender: e.target.value }))}
-                >
-                  <option value="">Select…</option>
-                  <option value="male">Male</option>
-                  <option value="female">Female</option>
-                  <option value="other">Other</option>
-                  <option value="prefer_not_to_say">Prefer not to say</option>
-                </Select>
-              </FormField>
-              <FormField label="Date of birth">
-                <Input
-                  type="date"
-                  value={form.date_of_birth}
-                  onChange={(e) => setForm((f) => ({ ...f, date_of_birth: e.target.value }))}
+      <PageHeader
+        title="Register employee"
+        description="Leave the password unset. The employee activates the account with a code sent to the official email."
+      />
+      <Card>
+        <CardContent>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setLoading(true);
+              try {
+                await employeesApi.create({
+                  ...form,
+                  cadre: form.cadre || undefined,
+                  zone: form.zone || undefined,
+                  workplace: form.workplace || undefined,
+                  designation: form.designation || undefined,
+                  mobile: form.mobile || undefined,
+                });
+                toast.success('Employee registered. They can activate the account from the sign-in page.');
+                router.push('/hr/employees');
+              } catch (err) {
+                toast.error(err instanceof Error ? err.message : 'Registration failed');
+              } finally {
+                setLoading(false);
+              }
+            }}
+          >
+            <FieldGroup className="grid gap-4 sm:grid-cols-2">
+              <Field>
+                <FieldLabel htmlFor="full-name">Full name</FieldLabel>
+                <Input id="full-name" required value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="sap-id">SAP ID</FieldLabel>
+                <Input id="sap-id" required value={form.employee_code} onChange={(e) => setForm({ ...form, employee_code: e.target.value })} />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="email">Official email</FieldLabel>
+                <Input id="email" type="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="mobile">Mobile</FieldLabel>
+                <Input id="mobile" value={form.mobile} onChange={(e) => setForm({ ...form, mobile: e.target.value })} />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="cadre">Cadre</FieldLabel>
+                <Input id="cadre" value={form.cadre} onChange={(e) => setForm({ ...form, cadre: e.target.value })} />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="zone">Zone</FieldLabel>
+                <Input id="zone" value={form.zone} onChange={(e) => setForm({ ...form, zone: e.target.value })} />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="workplace">Workplace</FieldLabel>
+                <Input id="workplace" value={form.workplace} onChange={(e) => setForm({ ...form, workplace: e.target.value })} />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="designation">Designation</FieldLabel>
+                <Input id="designation" value={form.designation} onChange={(e) => setForm({ ...form, designation: e.target.value })} />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="role">Role</FieldLabel>
+                <OptionSelect
+                  id="role"
+                  value={form.roles[0]}
+                  options={[
+                    { value: 'employee', label: 'Employee' },
+                    { value: 'hr', label: 'HR' },
+                  ]}
+                  onValueChange={(role) => setForm({ ...form, roles: [role] })}
                 />
-              </FormField>
-            </div>
-            <FormField label="Location">
-              <Input
-                value={form.location}
-                onChange={(e) => setForm((f) => ({ ...f, location: e.target.value }))}
-                placeholder="City / office"
-              />
-            </FormField>
-            <FormField label="Role">
-              <Select
-                value={form.roles[0]}
-                onChange={(e) => setForm((f) => ({ ...f, roles: [e.target.value] }))}
-              >
-                <option value="employee">Employee</option>
-                <option value="hr">HR</option>
-              </Select>
-            </FormField>
-            <Button type="submit" disabled={loading} className="self-start">
-              {loading ? 'Saving…' : 'Create employee'}
-            </Button>
+              </Field>
+              <div className="sm:col-span-2">
+                <Button type="submit" disabled={loading}>
+                  {loading ? <Spinner data-icon="inline-start" /> : null}
+                  {loading ? 'Saving…' : 'Create employee'}
+                </Button>
+              </div>
+            </FieldGroup>
           </form>
-        </Card>
-      </>
+        </CardContent>
+      </Card>
     </HrGuard>
   );
 }

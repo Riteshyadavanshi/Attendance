@@ -2,8 +2,13 @@
 
 import { Monitor, Moon, Sun } from 'lucide-react';
 import { useTheme } from 'next-themes';
-import { useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
 
+import { IconTooltip } from '@/components/ui/icon-tooltip';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
 const OPTIONS = [
@@ -12,40 +17,72 @@ const OPTIONS = [
   { value: 'dark', label: 'Dark', icon: Moon },
 ] as const;
 
-export function ThemeToggle({ className }: { className?: string }) {
-  const { theme, setTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
+const CYCLE = ['light', 'system', 'dark'] as const;
 
-  useEffect(() => setMounted(true), []);
+export function ThemeToggle({
+  className,
+  compact = false,
+}: {
+  className?: string;
+  compact?: boolean;
+}) {
+  const { theme, setTheme } = useTheme();
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
 
   if (!mounted) {
-    return <div className={cn('h-9 w-[108px] rounded-full bg-muted', className)} />;
+    return <Skeleton className={cn(compact ? 'size-8' : 'h-8 w-28', className)} />;
+  }
+
+  const current = OPTIONS.find((option) => option.value === (theme ?? 'system')) ?? OPTIONS[1];
+  const CurrentIcon = current.icon;
+
+  if (compact) {
+    return (
+      <IconTooltip label={`Theme: ${current.label}`} side="right">
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          className="mx-auto"
+          aria-label={`Theme: ${current.label}`}
+          onClick={() => {
+            const index = CYCLE.indexOf((theme ?? 'system') as (typeof CYCLE)[number]);
+            setTheme(CYCLE[(index + 1) % CYCLE.length]);
+          }}
+        >
+          <CurrentIcon />
+        </Button>
+      </IconTooltip>
+    );
   }
 
   return (
-    <div
-      className={cn(
-        'inline-flex items-center gap-0.5 rounded-full border border-border bg-muted/60 p-0.5',
-        className,
-      )}
+    <ToggleGroup
+      aria-label="Theme"
+      variant="outline"
+      size="sm"
+      spacing={0}
+      className={className}
+      value={[theme ?? 'system']}
+      onValueChange={(next) => {
+        const value = next[0];
+        if (value) setTheme(value);
+      }}
     >
       {OPTIONS.map(({ value, label, icon: Icon }) => (
-        <button
-          key={value}
-          type="button"
-          aria-label={label}
-          title={label}
-          onClick={() => setTheme(value)}
-          className={cn(
-            'flex h-8 w-8 items-center justify-center rounded-full transition',
-            theme === value
-              ? 'bg-card text-primary shadow-sm'
-              : 'text-muted-foreground hover:text-foreground',
-          )}
-        >
-          <Icon className="h-4 w-4" />
-        </button>
+        <Tooltip key={value}>
+          <TooltipTrigger render={<span className="inline-flex" />}>
+            <ToggleGroupItem value={value} aria-label={label}>
+              <Icon />
+            </ToggleGroupItem>
+          </TooltipTrigger>
+          <TooltipContent>{label}</TooltipContent>
+        </Tooltip>
       ))}
-    </div>
+    </ToggleGroup>
   );
 }

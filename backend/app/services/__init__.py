@@ -1,28 +1,24 @@
-from datetime import datetime, time, timezone, timedelta
+from datetime import datetime, time, timezone
 from math import atan2, cos, radians, sin, sqrt
 from uuid import UUID
 
 import httpx
-from sqlalchemy import and_, func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 from app.core.config import get_settings
 from app.core.encryption import decrypt_bytes
 from app.core.exceptions import (
     AlreadyCheckedInError,
+    BadRequestError,
+    ConflictError,
     FaceNotMatchedError,
     ForbiddenError,
     GeofenceError,
     LivenessFailedError,
     NotFoundError,
 )
-from app.core.security import (
-    create_access_token,
-    create_refresh_token,
-    hash_password,
-    verify_password,
-)
+from app.core.security import hash_password
 from app.models import (
     AttendanceRecord,
     AttendanceRule,
@@ -35,8 +31,10 @@ from app.models import (
     User,
     UserRole,
 )
+from app.services.accounts import UNUSABLE_PASSWORD
 from app.services.face_matching import ANGLE_KEYS, is_legacy_embedding, verify_against_stored
 from app.services.timezone_utils import (
+    as_utc,
     classify_check_in_status,
     format_late_after,
     get_org_timezone,
@@ -45,44 +43,9 @@ from app.services.timezone_utils import (
     org_today,
     validate_check_in_window,
 )
+from app.services.training import employees_on_training
 
 settings = get_settings()
-
-
-class AuthService:
-    async def login(
-        self, db: AsyncSession, email: str, password: str, mfa_code: str | None = None
-    ) -> dict:
-        result = await db.execute(
-            select(User)
-            .options(selectinload(User.roles), selectinload(User.employee))
-            .where(User.email == email, User.is_active.is_(True))
-        )
-        user = result.scalar_one_or_none()
-        if not user or not verify_password(password, user.password_hash):
-            raise ForbiddenError("Invalid email or password")
-
-        roles = [r.name for r in user.roles]
-        employee_id = str(user.employee.id) if user.employee else None
-
-        user.last_login_at = datetime.now(timezone.utc)
-        access = create_access_token(
-            str(user.id), str(user.organization_id), roles, employee_id
-        )
-        refresh = create_refresh_token(str(user.id))
-        return {
-            "access_token": access,
-            "refresh_token": refresh,
-            "expires_in": settings.access_token_expire_minutes * 60,
-            "user": {
-                "id": user.id,
-                "email": user.email,
-                "roles": roles,
-                "organization_id": user.organization_id,
-                "employee_id": user.employee.id if user.employee else None,
-                "full_name": user.employee.full_name if user.employee else None,
-            },
-        }
 
 
 class GeofenceService:
@@ -125,22 +88,24 @@ class GeofenceService:
         if not locations:
             raise GeofenceError("No office location configured")
 
-        nearest = None
-        min_dist = float("inf")
-        for loc in locations:
-            dist = self.haversine_distance_m(
-                latitude, longitude, float(loc.latitude), float(loc.longitude)
+        distances = [
+            (
+                self.haversine_distance_m(
+                    latitude, longitude, float(loc.latitude), float(loc.longitude)
+                ),
+                loc,
             )
-            if dist < min_dist:
-                min_dist = dist
-                nearest = loc
-
-        assert nearest is not None
-        if min_dist > nearest.radius_meters:
-            raise GeofenceError(
-                f"You are {int(min_dist)}m away. Must be within {nearest.radius_meters}m."
-            )
-        return nearest
+            for loc in locations
+        ]
+        # Offices have different radii, so the nearest one is not always the match.
+        inside = [pair for pair in distances if pair[0] <= pair[1].radius_meters]
+        if inside:
+            return min(inside, key=lambda pair: pair[0])[1]
+        distance, nearest = min(distances, key=lambda pair: pair[0])
+        raise GeofenceError(
+            f"You are {int(distance)}m from {nearest.name}. "
+            f"Must be within {nearest.radius_meters}m."
+        )
 
 
 class FaceServiceClient:
@@ -360,7 +325,7 @@ class AttendanceService:
         record.check_out_at = now
         record.check_out_lat = latitude
         record.check_out_lng = longitude
-        record.working_minutes = int((now - record.check_in_at).total_seconds() / 60)
+        record.working_minutes = int((now - as_utc(record.check_in_at)).total_seconds() / 60)
 
         rules = await self._get_rules(db, org_id)
         half_day_mins = int(float(rules.half_day_threshold_hours) * 60)
@@ -392,7 +357,9 @@ class AttendanceService:
             )
         )
         rows = records.scalars().all()
-        present = sum(1 for r in rows if r.status in ("present", "late"))
+        present = sum(1 for r in rows if r.check_in_at)
+        checked_in = {r.employee_id for r in rows if r.check_in_at}
+        on_training = len(await employees_on_training(db, org_id, today) - checked_in)
         late = sum(1 for r in rows if r.status == "late")
         active = sum(1 for r in rows if r.check_in_at and not r.check_out_at)
         late_board = await self.get_late_today(db, org_id)
@@ -400,7 +367,8 @@ class AttendanceService:
             "date": str(today),
             "total_employees": total or 0,
             "present": present,
-            "absent": (total or 0) - present,
+            "on_training": on_training,
+            "absent": max(0, (total or 0) - present - on_training),
             "late": late,
             "active_check_ins": active,
             "late_today": late_board.get("items", []),
@@ -538,25 +506,46 @@ class OrganizationService:
     async def create_employee(
         self, db: AsyncSession, org_id: UUID, data: dict
     ) -> Employee:
+        email = data["email"].strip().lower()
+        code = data["employee_code"].strip()
+        taken = await db.scalar(
+            select(User.id)
+            .outerjoin(Employee, Employee.user_id == User.id)
+            .where(
+                User.organization_id == org_id,
+                or_(func.lower(User.email) == email, func.lower(Employee.employee_code) == code.lower()),
+            )
+            .limit(1)
+        )
+        if taken:
+            raise ConflictError("An employee with this SAP ID or email already exists.")
+
+        names = set(data.get("roles") or ["employee"])
+        roles = (await db.execute(select(Role).where(Role.name.in_(names)))).scalars().all()
+        if len(roles) != len(names):
+            raise BadRequestError("Unknown role")
+
+        password = data.get("password")
         user = User(
             organization_id=org_id,
-            email=data["email"],
-            password_hash=hash_password(data["password"]),
+            email=email,
+            password_hash=hash_password(password) if password else UNUSABLE_PASSWORD,
+            is_activated=bool(password),
         )
         db.add(user)
         await db.flush()
-
-        for role_name in data.get("roles", ["employee"]):
-            role_result = await db.execute(select(Role).where(Role.name == role_name))
-            role = role_result.scalar_one()
+        for role in roles:
             db.add(UserRole(user_id=user.id, role_id=role.id, organization_id=org_id))
 
         employee = Employee(
             organization_id=org_id,
             user_id=user.id,
             department_id=data.get("department_id"),
-            employee_code=data["employee_code"],
-            full_name=data["full_name"],
+            employee_code=code,
+            full_name=data["full_name"].strip(),
+            cadre=data.get("cadre") or None,
+            zone=data.get("zone") or None,
+            workplace=data.get("workplace") or None,
             designation=data.get("designation"),
             mobile=data.get("mobile"),
             gender=data.get("gender"),
