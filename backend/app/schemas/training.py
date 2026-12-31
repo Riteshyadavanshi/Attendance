@@ -29,6 +29,7 @@ class TrainingIn(BaseModel):
     duration_days: int = Field(ge=1, le=60)
     location: Location
     status: Literal["Active", "Archived"] = "Active"
+    feedback_form_id: UUID | None = None
 
 
 class TrainingPatch(BaseModel):
@@ -38,6 +39,7 @@ class TrainingPatch(BaseModel):
     duration_days: int | None = Field(default=None, ge=1, le=60)
     location: Location | None = None
     status: Literal["Active", "Archived"] | None = None
+    feedback_form_id: UUID | None = None
 
 
 class ScheduleIn(BaseModel):
@@ -59,6 +61,15 @@ class CancelIn(BaseModel):
 class TrainingFeedbackIn(BaseModel):
     rating: int = Field(ge=1, le=5)
     comments: str | None = Field(default=None, max_length=2000)
+
+
+class AssignIn(BaseModel):
+    employee_id: UUID
+    training_id: UUID
+
+
+class TrainingFormFeedbackIn(BaseModel):
+    answers: dict
 
 
 class ReminderIn(BaseModel):

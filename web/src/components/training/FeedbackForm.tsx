@@ -43,6 +43,7 @@ export function FeedbackForm({
       }}
     >
       <FieldGroup>
+        <p className="text-sm text-muted-foreground">Tap a number from 1 to 5, add a comment if you want, then submit.</p>
         <Field>
           <FieldLabel>How useful was this training?</FieldLabel>
           <ToggleGroup

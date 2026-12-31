@@ -1,6 +1,6 @@
 'use client';
 
-import { FileEdit, Lock, MessageSquarePlus, Plus, Trash2, Users } from 'lucide-react';
+import { FileDown, FileEdit, Lock, MessageSquarePlus, Plus, Trash2, Users } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 
@@ -15,6 +15,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { useToast } from '@/hooks/use-toast';
 import { feedbackFormsApi, type FeedbackFormRecord } from '@/lib/api';
+import { downloadFeedbackFormPdf } from '@/lib/trainingFeedbackPdf';
 
 export default function HRFeedbackListPage() {
   const toast = useToast();
@@ -58,7 +59,7 @@ export default function HRFeedbackListPage() {
     <HrGuard>
       <PageHeader
         title="Feedback forms"
-        description="Create, edit, and analyze employee feedback."
+        description="The Training Feedback Form is the default. Download it as PDF, or create another form and attach that on the Course list."
         actions={
           <Button render={<Link href="/hr/feedback/new" />} nativeButton={false}>
             <Plus data-icon="inline-start" /> Create form
@@ -89,6 +90,9 @@ export default function HRFeedbackListPage() {
                     <Link href={`/hr/feedback/${f.id}`} className="hover:text-primary">
                       {f.title}
                     </Link>
+                    {f.is_default ? (
+                      <span className="ml-2 text-xs font-medium text-muted-foreground">Default</span>
+                    ) : null}
                   </CardTitle>
                   <CardAction>
                     <StatusBadge tone={f.is_active ? 'success' : 'muted'}>{f.is_active ? 'Active' : 'Closed'}</StatusBadge>
@@ -107,6 +111,16 @@ export default function HRFeedbackListPage() {
                   <Button render={<Link href={`/hr/feedback/${f.id}`} />} nativeButton={false} variant="outline" size="sm" className="flex-1">
                     View results
                   </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      downloadFeedbackFormPdf(f);
+                      toast.success('Feedback form PDF downloaded.');
+                    }}
+                  >
+                    <FileDown data-icon="inline-start" /> PDF
+                  </Button>
                   {locked ? (
                     <Button variant="ghost" size="sm" disabled title="Cannot edit a form that already has responses">
                       <Lock data-icon="inline-start" /> Edit
@@ -116,11 +130,13 @@ export default function HRFeedbackListPage() {
                       <FileEdit data-icon="inline-start" /> Edit
                     </Button>
                   )}
-                  <IconTooltip label="Delete form">
-                    <Button variant="ghost" size="icon" onClick={() => setToDelete(f)} aria-label="Delete form">
-                      <Trash2 />
-                    </Button>
-                  </IconTooltip>
+                  {!f.is_default ? (
+                    <IconTooltip label="Delete form">
+                      <Button variant="ghost" size="icon" onClick={() => setToDelete(f)} aria-label="Delete form">
+                        <Trash2 />
+                      </Button>
+                    </IconTooltip>
+                  ) : null}
                 </CardFooter>
               </Card>
             );

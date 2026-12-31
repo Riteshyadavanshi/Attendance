@@ -1,8 +1,9 @@
 'use client';
 
+import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -16,26 +17,20 @@ import {
 import { feedbackFormsApi, type FeedbackFormRecord } from '@/lib/api';
 import { useAuthStore } from '@/stores/authStore';
 
+type PendingForm = FeedbackFormRecord & { enrollment_id?: string; training_title?: string };
+
 export function FeedbackFormPopup() {
   const router = useRouter();
   const accessToken = useAuthStore((s) => s.accessToken);
   const isHr = useAuthStore((s) => s.isHr);
-  const [queue, setQueue] = useState<FeedbackFormRecord[]>([]);
+  const pending = useQuery({
+    queryKey: ['feedback-popup-pending'],
+    queryFn: feedbackFormsApi.popupPending,
+    enabled: Boolean(accessToken) && !isHr(),
+  });
+  const [hidden, setHidden] = useState<string[]>([]);
+  const queue = ((pending.data ?? []) as PendingForm[]).filter((item) => !hidden.includes(item.id));
   const current = queue[0] ?? null;
-
-  const loadPending = useCallback(async () => {
-    if (!accessToken || isHr()) return;
-    try {
-      const items = await feedbackFormsApi.popupPending();
-      setQueue(Array.isArray(items) ? items : []);
-    } catch {
-      setQueue([]);
-    }
-  }, [accessToken, isHr]);
-
-  useEffect(() => {
-    loadPending();
-  }, [loadPending]);
 
   const onDismiss = async () => {
     if (!current) return;
@@ -44,14 +39,13 @@ export function FeedbackFormPopup() {
     } catch {
       // advance locally
     }
-    setQueue((prev) => prev.slice(1));
+    setHidden((prev) => [...prev, current.id]);
   };
 
   const onFill = () => {
     if (!current) return;
-    const { id, title } = current;
-    setQueue((prev) => prev.slice(1));
-    router.push(`/feedback/${id}?title=${encodeURIComponent(title)}`);
+    setHidden((prev) => [...prev, current.id]);
+    router.push('/training/mine');
   };
 
   if (!accessToken || isHr() || !current) return null;
@@ -60,18 +54,20 @@ export function FeedbackFormPopup() {
     <Dialog open onOpenChange={(next) => { if (!next) void onDismiss(); }}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>New feedback form</DialogTitle>
-          <DialogDescription>{current.title}</DialogDescription>
+          <DialogTitle>Please fill course feedback</DialogTitle>
+          <DialogDescription>
+            {current.training_title ?? current.title} is complete. Your feedback is the last step for this course.
+          </DialogDescription>
         </DialogHeader>
         {current.description ? <p className="text-sm text-muted-foreground">{current.description}</p> : null}
         <DialogFooter>
           <Button variant="outline" onClick={onDismiss}>
-            Dismiss
+            Later
           </Button>
-          <Button onClick={onFill}>Fill form</Button>
+          <Button onClick={onFill}>Fill feedback now</Button>
         </DialogFooter>
-        <Button render={<Link href="/feedback" />} nativeButton={false} variant="link">
-          View all forms
+        <Button render={<Link href="/training/mine" />} nativeButton={false} variant="link">
+          Open my courses
         </Button>
       </DialogContent>
     </Dialog>

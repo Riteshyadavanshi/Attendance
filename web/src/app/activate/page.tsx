@@ -5,7 +5,7 @@ export default function ActivatePage() {
   return (
     <AuthFrame
       title="Activate your account"
-      description="Enter the SAP ID or official email given by HR. We will email a code so you can set your password."
+      description="Enter the SAP ID or official email HR registered. We send a code to that email so you can set a password."
     >
       <PasswordForm mode="activate" />
     </AuthFrame>

@@ -33,26 +33,41 @@ export default function ProfilePage() {
 
   return (
     <>
-      <PageHeader title="Profile" description="Your SAP ID and office details." />
+      <PageHeader title="My profile" description="These details come from HR. SAP ID is your employee number." />
       <Card>
         <CardContent>
           <Row label="Name" value={user?.full_name} />
           <Row label="Email" value={user?.email} />
-          <Row label="Roles" value={<span className="capitalize">{user?.roles?.join(', ')}</span>} />
+          <Row label="Role" value={<span className="capitalize">{user?.roles?.join(', ')}</span>} />
           {user?.employee_id && (
             <Loaded query={profile} rows={2}>
               {(data) => (
                 <>
-                  <Row label="SAP ID" value={data.employee_code} />
+                  <Row label="SAP ID (employee number)" value={data.employee_code} />
                   <Row label="Cadre" value={data.cadre} />
                   <Row label="Zone" value={data.zone} />
                   <Row label="Workplace" value={data.workplace} />
                   <Row label="Designation" value={data.designation} />
                   <Row label="Mobile" value={data.mobile} />
                   <Row
-                    label="Face enrolled"
-                    value={face.data?.face_enrolled ? <StatusBadge tone="success">Yes</StatusBadge> : <StatusBadge tone="muted">No</StatusBadge>}
+                    label="Face setup"
+                    value={
+                      face.data?.face_enrolled ? (
+                        <StatusBadge tone="success">Done</StatusBadge>
+                      ) : (
+                        <StatusBadge tone="warning">Not done</StatusBadge>
+                      )
+                    }
                   />
+                  {face.data?.face_enrolled === false ? (
+                    <p className="pt-3 text-sm text-muted-foreground">
+                      Face setup is needed before check-in. Open Home and tap Start face setup.
+                    </p>
+                  ) : (
+                    <p className="pt-3 text-sm text-muted-foreground">
+                      If a detail is wrong, ask HR to update it.
+                    </p>
+                  )}
                 </>
               )}
             </Loaded>

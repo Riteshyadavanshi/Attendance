@@ -45,6 +45,8 @@ export type MyEnrollment = {
   cycle_year: string;
   cancel_reason: string | null;
   feedback: TrainingFeedback | null;
+  feedback_form_id: string | null;
+  feedback_form_title: string | null;
 };
 
 export type Enrollment = Omit<MyEnrollment, 'description' | 'location'> & {
@@ -68,12 +70,13 @@ export type Training = {
   status: 'Active' | 'Archived';
   open_count: number;
   completed_count: number;
+  feedback_form_id: string | null;
 };
 
 export type TrainingInput = Pick<
   Training,
   'title' | 'category' | 'description' | 'duration_days' | 'status'
-> & { location: string };
+> & { location: string; feedback_form_id: string | null };
 
 export type Paged<T> = {
   items: T[];
@@ -136,6 +139,17 @@ export const trainingApi = {
     post<{ id: string; title: string; location: string }>(`/trainings/${id}/enroll`, undefined),
   submitFeedback: (enrollmentId: string, rating: number, comments: string) =>
     post<null>(`/trainings/enrollments/${enrollmentId}/feedback`, { rating, comments }),
+  feedbackForm: (enrollmentId: string) =>
+    apiRequest<import('@/lib/api').FeedbackFormPacket>(
+      `/trainings/enrollments/${enrollmentId}/feedback-form`,
+    ),
+  submitFeedbackForm: (enrollmentId: string, answers: Record<string, string | number>) =>
+    post<null>(`/trainings/enrollments/${enrollmentId}/feedback-form`, { answers }),
+  assign: (employee_id: string, training_id: string) =>
+    post<{ id: string; status: string; title: string }>('/trainings/enrollments/assign', {
+      employee_id,
+      training_id,
+    }),
 
   list: () => apiRequest<Training[]>('/trainings'),
   create: (body: TrainingInput) => post<Training>('/trainings', body),
@@ -172,8 +186,14 @@ export const trainingReportsApi = {
     apiRequest<TrainingSummary>(`/training-analytics/summary${queryString(filters)}`),
   feedback: (filters: ReportFilters & { page?: number; limit?: number }) =>
     apiRequest<Paged<Enrollment>>(`/training-analytics/feedback${queryString(filters)}`),
-  export: (report: 'compliance' | 'enrollments' | 'feedback', filters: ReportFilters) =>
-    downloadFile(`/training-analytics/export/${report}${queryString(filters)}`),
+  export: (report: 'compliance' | 'enrollments' | 'feedback', filters: ReportFilters) => {
+    const fallback = {
+      compliance: 'compliance.csv',
+      enrollments: 'training-records.csv',
+      feedback: 'training-feedback.csv',
+    }[report];
+    return downloadFile(`/training-analytics/export/${report}${queryString(filters)}`, fallback);
+  },
   remind: (filters: ReportFilters) =>
     post<{ queued: number }>('/training-analytics/reminders', {
       cadre: filters.cadre || null,

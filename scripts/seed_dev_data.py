@@ -27,6 +27,7 @@ from app.models import (
     UserRole,
 )
 from app.services.accounts import UNUSABLE_PASSWORD
+from app.services.default_feedback_form import ensure_default_feedback_form
 from app.services.training import cycle_for
 
 settings = get_settings()
@@ -178,6 +179,7 @@ async def seed():
         ]
         db.add_all(trainings)
         await db.flush()
+        await ensure_default_feedback_form(db, org.id, attach_missing=True)
         for code, number, days_ago, rating in COMPLETED:
             day = date.today() - timedelta(days=days_ago)
             enrollment = TrainingEnrollment(

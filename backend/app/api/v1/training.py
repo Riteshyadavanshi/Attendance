@@ -9,14 +9,17 @@ from app.core.config import get_settings
 from app.core.deps import CurrentUser, CurrentUserDep, DbSession, require_roles
 from app.core.exceptions import ForbiddenError
 from app.core.roles import HR_ROLES
-from app.models import Training, TrainingEnrollment, TrainingSession
+from app.models import Employee, FeedbackForm, Training, TrainingEnrollment, TrainingSession
+from app.services.default_feedback_form import ensure_default_feedback_form
 from app.schemas import APIResponse
 from app.schemas.training import (
+    AssignIn,
     CancelIn,
     CatalogTrainingOut,
     CompleteIn,
     ScheduleIn,
     TrainingFeedbackIn,
+    TrainingFormFeedbackIn,
     TrainingIn,
     TrainingPatch,
 )
@@ -77,6 +80,12 @@ def _my_enrollment_out(item: TrainingEnrollment) -> dict:
         "cycle_year": item.cycle_year,
         "cancel_reason": item.cancel_reason,
         "feedback": _feedback_out(item),
+        "feedback_form_id": str(item.training.feedback_form_id)
+        if item.training.feedback_form_id
+        else None,
+        "feedback_form_title": item.training.feedback_form.title
+        if item.training.feedback_form
+        else None,
     }
 
 
@@ -119,7 +128,16 @@ def _training_out(training: Training, open_count: int = 0, completed_count: int 
         "created_at": _iso(training.created_at),
         "open_count": open_count,
         "completed_count": completed_count,
+        "feedback_form_id": str(training.feedback_form_id) if training.feedback_form_id else None,
     }
+
+
+async def _require_form(db: DbSession, org_id, form_id) -> None:
+    if not form_id:
+        return
+    form = await db.get(FeedbackForm, form_id)
+    if not form or form.organization_id != org_id:
+        raise ForbiddenError("Choose a feedback form from this organisation.")
 
 
 def _mail(item: TrainingEnrollment, subject: str, text: str) -> Mail:
@@ -207,6 +225,31 @@ async def submit_feedback(
     return APIResponse(message="Feedback submitted")
 
 
+@router.get("/enrollments/{enrollment_id}/feedback-form")
+async def get_training_feedback_form(
+    enrollment_id: UUID, db: DbSession, user: CurrentUserDep
+):
+    hr = user.has_role(*HR_ROLES)
+    packet = await training_service.get_feedback_packet(
+        db,
+        enrollment_id,
+        org_id=user.organization_id,
+        employee_id=user.employee_id,
+        hr=hr,
+    )
+    return APIResponse(data=packet)
+
+
+@router.post("/enrollments/{enrollment_id}/feedback-form")
+async def submit_training_feedback_form(
+    enrollment_id: UUID, body: TrainingFormFeedbackIn, db: DbSession, user: CurrentUserDep
+):
+    await training_service.submit_form_feedback(
+        db, _require_employee(user), enrollment_id, body.answers
+    )
+    return APIResponse(message="Feedback submitted")
+
+
 # --- HR: selections and completion -------------------------------------------
 
 
@@ -244,6 +287,30 @@ async def list_enrollments(
             "total": total,
             "has_more": page * limit < total,
         }
+    )
+
+
+@router.post("/enrollments/assign")
+async def assign_enrollment(body: AssignIn, db: DbSession, user: HrUser):
+    employee = await db.get(Employee, body.employee_id)
+    if not employee or employee.organization_id != user.organization_id:
+        raise ForbiddenError("Employee not found")
+    item = await training_service.enroll(
+        db, user.organization_id, body.employee_id, body.training_id
+    )
+    audit(
+        db,
+        user.organization_id,
+        user.id,
+        "training.assign",
+        "employee_trainings",
+        id=str(item.id),
+        employee_id=str(body.employee_id),
+        training_id=str(body.training_id),
+    )
+    return APIResponse(
+        data={"id": str(item.id), "status": item.status, "title": item.training.title},
+        message="Training assigned",
     )
 
 
@@ -378,6 +445,7 @@ async def complete_from_csv(
 @router.get("")
 async def list_trainings(db: DbSession, user: HrUser):
     """Full catalog including duration and location. HR only."""
+    await ensure_default_feedback_form(db, user.organization_id, user.id)
     result = await db.execute(
         select(
             Training,
@@ -396,8 +464,13 @@ async def list_trainings(db: DbSession, user: HrUser):
 
 @router.post("")
 async def create_training(body: TrainingIn, db: DbSession, user: HrUser):
+    payload = body.model_dump()
+    if not payload.get("feedback_form_id"):
+        default_form = await ensure_default_feedback_form(db, user.organization_id, user.id)
+        payload["feedback_form_id"] = default_form.id
+    await _require_form(db, user.organization_id, payload.get("feedback_form_id"))
     training = Training(
-        organization_id=user.organization_id, created_by=user.id, **body.model_dump()
+        organization_id=user.organization_id, created_by=user.id, **payload
     )
     db.add(training)
     await db.flush()
@@ -410,13 +483,15 @@ async def create_training(body: TrainingIn, db: DbSession, user: HrUser):
 async def update_training(training_id: UUID, body: TrainingPatch, db: DbSession, user: HrUser):
     training = await training_service.get(db, user.organization_id, training_id)
     changes = body.model_dump(exclude_unset=True)
+    if "feedback_form_id" in changes:
+        await _require_form(db, user.organization_id, changes["feedback_form_id"])
     for name, value in changes.items():
-        # Only the description may be cleared.
-        if value is not None or name == "description":
+        # Description and the attached feedback form may be cleared.
+        if value is not None or name in {"description", "feedback_form_id"}:
             setattr(training, name, value)
     audit(
         db, user.organization_id, user.id, "training.update", "trainings",
-        id=str(training_id), changes=changes,
+        id=str(training_id), changes=body.model_dump(exclude_unset=True, mode="json"),
     )  # fmt: skip
     await db.flush()
     return APIResponse(data=_training_out(training), message="Training updated")

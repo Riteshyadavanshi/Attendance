@@ -17,6 +17,7 @@ from app.schemas import (
     FeedbackFormSubmit,
     FeedbackFormUpdate,
 )
+from app.services.default_feedback_form import ensure_default_feedback_form
 
 router = APIRouter()
 
@@ -28,6 +29,7 @@ def _form_out(form: FeedbackForm, response_count: int = 0) -> dict:
         "description": form.description,
         "questions": form.questions,
         "is_active": form.is_active,
+        "is_default": bool(form.is_default),
         "response_count": response_count,
         "created_at": form.created_at.isoformat() if form.created_at else None,
     }
@@ -160,6 +162,8 @@ async def delete_form(
     user: Annotated[CurrentUser, Depends(require_roles(*HR_ROLES))],
 ):
     form = await _get_org_form(db, form_id, user.organization_id)
+    if form.is_default:
+        raise ForbiddenError("The default training feedback form cannot be deleted.")
     await db.execute(
         delete(FeedbackFormSubmission).where(FeedbackFormSubmission.form_id == form.id)
     )
@@ -179,6 +183,7 @@ async def list_forms(
     limit: int = Query(20, ge=1, le=100),
 ):
     if user.has_role(*HR_ROLES):
+        await ensure_default_feedback_form(db, user.organization_id, user.id)
         offset = (page - 1) * limit
         base = select(FeedbackForm).where(FeedbackForm.organization_id == user.organization_id)
         total_result = await db.execute(select(func.count()).select_from(base.subquery()))
@@ -326,66 +331,39 @@ async def list_responses(
 
 @router.post("/{form_id}/submit")
 async def submit_form(form_id: UUID, body: FeedbackFormSubmit, db: DbSession, user: CurrentUserDep):
-    if not user.employee_id:
-        raise ForbiddenError("Employee profile required")
-
-    form = await _get_org_form(db, form_id, user.organization_id)
-    if not form.is_active:
-        raise ForbiddenError("This form is closed")
-
-    existing = await db.execute(
-        select(FeedbackFormSubmission).where(
-            FeedbackFormSubmission.form_id == form.id,
-            FeedbackFormSubmission.employee_id == user.employee_id,
-        )
-    )
-    if existing.scalar_one_or_none():
-        raise ForbiddenError("You already submitted this form")
-
-    for q in form.questions or []:
-        if q.get("required") and body.answers.get(q["id"]) in (None, ""):
-            raise ForbiddenError(f"Answer required: {q.get('label', q['id'])}")
-
-    submission = FeedbackFormSubmission(
-        form_id=form.id,
-        employee_id=user.employee_id,
-        answers=body.answers,
-    )
-    db.add(submission)
-    await _dismiss_popup_state(db, form.id, user.employee_id)
-    await db.flush()
-    return APIResponse(message="Feedback submitted")
+    raise ForbiddenError("Submit feedback from the completed training it belongs to.")
 
 
 async def _pending_popup_forms(db: DbSession, org_id: UUID, employee_id: UUID) -> list[dict]:
-    submitted = await db.execute(
-        select(FeedbackFormSubmission.form_id).where(
-            FeedbackFormSubmission.employee_id == employee_id
-        )
-    )
-    submitted_ids = {row[0] for row in submitted.all()}
+    from sqlalchemy.orm import selectinload
 
-    dismissed = await db.execute(
-        select(FeedbackFormEmployeeState.form_id).where(
-            FeedbackFormEmployeeState.employee_id == employee_id,
-            FeedbackFormEmployeeState.popup_dismissed.is_(True),
-        )
-    )
-    dismissed_ids = {row[0] for row in dismissed.all()}
+    from app.models import Training, TrainingEnrollment, TrainingFeedback
 
     result = await db.execute(
-        select(FeedbackForm)
-        .where(
-            FeedbackForm.organization_id == org_id,
-            FeedbackForm.is_active.is_(True),
+        select(TrainingEnrollment)
+        .options(
+            selectinload(TrainingEnrollment.training).selectinload(Training.feedback_form)
         )
-        .order_by(FeedbackForm.created_at.desc())
+        .join(Training, Training.id == TrainingEnrollment.training_id)
+        .outerjoin(TrainingFeedback, TrainingFeedback.enrollment_id == TrainingEnrollment.id)
+        .where(
+            TrainingEnrollment.employee_id == employee_id,
+            TrainingEnrollment.organization_id == org_id,
+            TrainingEnrollment.status == "Completed",
+            Training.feedback_form_id.is_not(None),
+            TrainingFeedback.id.is_(None),
+        )
+        .order_by(TrainingEnrollment.completion_date.desc())
     )
     pending = []
-    for form in result.scalars().all():
-        if form.id in submitted_ids or form.id in dismissed_ids:
+    for enrollment in result.scalars().unique():
+        form = enrollment.training.feedback_form
+        if not form:
             continue
-        pending.append(_form_out(form))
+        out = _form_out(form)
+        out["enrollment_id"] = str(enrollment.id)
+        out["training_title"] = enrollment.training.title
+        pending.append(out)
     return pending
 
 

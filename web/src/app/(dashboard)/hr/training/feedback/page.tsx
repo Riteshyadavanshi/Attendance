@@ -1,6 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
+import { FileDown } from 'lucide-react';
 import { useState } from 'react';
 
 import { HrGuard } from '@/components/layout/HrGuard';
@@ -12,7 +13,8 @@ import { Input } from '@/components/ui/input';
 import { EmptyState, Loaded } from '@/components/ui/state';
 import { useToast } from '@/hooks/use-toast';
 import { formatDate } from '@/lib/format';
-import { trainingReportsApi } from '@/lib/training-api';
+import { trainingApi, trainingReportsApi } from '@/lib/training-api';
+import { downloadFeedbackFormPdf } from '@/lib/trainingFeedbackPdf';
 
 const LIMIT = 25;
 
@@ -74,7 +76,7 @@ export default function TrainingFeedbackPage() {
             <EmptyState title="No feedback yet" />
           ) : (
             <>
-              <DataTable head={['Employee', 'Training', 'Rating', 'Comments', 'Date']}>
+              <DataTable head={['Employee', 'Training', 'Rating', 'Comments', 'Date', '']}>
                 {data.items.map((item) => (
                   <TableRow key={item.id}>
                     <TableCell>
@@ -83,8 +85,25 @@ export default function TrainingFeedbackPage() {
                     </TableCell>
                     <TableCell>{item.title}</TableCell>
                     <TableCell>{item.feedback ? <Stars rating={item.feedback.rating} /> : '—'}</TableCell>
-                    <TableCell className="max-w-sm">{item.feedback?.comments || '—'}</TableCell>
+                    <TableCell className="max-w-sm whitespace-normal">{item.feedback?.comments || '—'}</TableCell>
                     <TableCell>{formatDate(item.feedback?.submitted_at)}</TableCell>
+                    <TableCell>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={async () => {
+                          try {
+                            const packet = await trainingApi.feedbackForm(item.id);
+                            downloadFeedbackFormPdf(packet);
+                            toast.success('Feedback form PDF downloaded.');
+                          } catch (err) {
+                            toast.error(err instanceof Error ? err.message : 'Could not download PDF');
+                          }
+                        }}
+                      >
+                        <FileDown data-icon="inline-start" /> PDF
+                      </Button>
+                    </TableCell>
                   </TableRow>
                 ))}
               </DataTable>

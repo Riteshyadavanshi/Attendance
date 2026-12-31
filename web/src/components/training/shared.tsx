@@ -47,9 +47,10 @@ export function DaysTracker({ progress }: { progress: TrainingProgress }) {
         ))}
       </div>
       <p className="text-sm text-muted-foreground">
+        Each employee must complete {required} training days between April and March.
         {progress.compliant
-          ? `Requirement met for this year${done > required ? `, with ${done - required} extra` : ''}.`
-          : `${pending} ${pending === 1 ? 'day' : 'days'} left to complete by ${formatDate(progress.cycle_end)}.`}
+          ? ` Requirement met${done > required ? `, with ${done - required} extra` : ''}.`
+          : ` ${pending} ${pending === 1 ? 'day' : 'days'} left by ${formatDate(progress.cycle_end)}.`}
       </p>
     </div>
   );

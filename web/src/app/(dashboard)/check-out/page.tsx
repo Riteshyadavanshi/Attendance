@@ -6,7 +6,7 @@ export default function CheckOutPage() {
     <>
       <PageHeader
         title="Check out"
-        description="Verify your face and confirm you are at the office location."
+        description="Use the same three steps as check-in, then confirm you are leaving."
       />
       <CheckInPanel mode="out" />
     </>

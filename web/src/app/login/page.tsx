@@ -36,18 +36,31 @@ export default function LoginPage() {
   };
 
   return (
-    <AuthFrame title="Sign in" description="Use your SAP ID or official email.">
+    <AuthFrame
+      title="Sign in"
+      description="Use the SAP ID or official email HR registered for you."
+    >
+      <p className="rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">
+        First time? Tap Activate your account. Returning user? Enter your ID and password below.
+      </p>
       <form onSubmit={onLogin}>
         <FieldGroup>
           <Field>
             <FieldLabel htmlFor="identifier">SAP ID or official email</FieldLabel>
-            <Input id="identifier" value={identifier} onChange={(e) => setIdentifier(e.target.value)} required autoComplete="username" />
+            <Input
+              id="identifier"
+              value={identifier}
+              onChange={(e) => setIdentifier(e.target.value)}
+              required
+              autoComplete="username"
+              placeholder="Example: EMP001 or name@office.gov"
+            />
           </Field>
           <Field>
             <FieldLabel htmlFor="password">Password</FieldLabel>
             <Input id="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" />
           </Field>
-          <Button type="submit" disabled={loading}>
+          <Button type="submit" disabled={loading} className="w-full">
             {loading ? <Spinner data-icon="inline-start" /> : null}
             {loading ? 'Signing in…' : 'Sign in'}
           </Button>
@@ -58,7 +71,7 @@ export default function LoginPage() {
           First time here? Activate your account
         </Link>
         <Link href="/forgot-password" className="text-primary">
-          Forgot password
+          Forgot password? Get a reset code
         </Link>
       </div>
     </AuthFrame>

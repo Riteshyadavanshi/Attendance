@@ -15,20 +15,30 @@ export function AuthFrame({
   children: React.ReactNode;
 }) {
   return (
-    <div className="min-h-screen bg-background">
-      <header className="flex items-center justify-between gap-4 border-b border-border bg-card px-4 py-3 sm:px-8">
-        <Link href="/login" className="font-semibold text-foreground">
-          Employee Portal
-        </Link>
-        <ThemeToggle />
-      </header>
-      <main className="mx-auto flex w-full max-w-md flex-col gap-6 px-4 py-10">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">{description}</p>
+    <div className="min-h-dvh bg-background">
+      <div className="bg-sidebar px-5 pt-10 pb-16 text-sidebar-foreground">
+        <div className="mx-auto flex w-full max-w-md items-center justify-between">
+          <Link href="/login" className="flex items-center gap-3">
+            <span className="flex size-11 items-center justify-center rounded-lg bg-sidebar-primary text-sm font-bold text-sidebar-primary-foreground">
+              EP
+            </span>
+            <span>
+              <span className="block font-bold">Employee Portal</span>
+              <span className="block text-xs text-sidebar-foreground/70">Attendance and training</span>
+            </span>
+          </Link>
+          <ThemeToggle compact />
         </div>
-        <Card>
-          <CardContent>{children}</CardContent>
+      </div>
+      <main className="mx-auto -mt-10 flex w-full max-w-md flex-col gap-5 px-4 pb-10">
+        <Card className="shadow-lg">
+          <CardContent className="flex flex-col gap-5 pt-2">
+            <div>
+              <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
+              <p className="mt-1 text-sm text-muted-foreground">{description}</p>
+            </div>
+            {children}
+          </CardContent>
         </Card>
       </main>
     </div>

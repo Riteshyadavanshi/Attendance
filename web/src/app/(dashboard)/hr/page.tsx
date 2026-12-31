@@ -5,8 +5,10 @@ import Link from 'next/link';
 
 import { ChartCard, DonutChart, GroupBars, SimpleBars, TrendChart } from '@/components/hr/charts';
 import { LateRankList } from '@/components/hr/LateLeaderboardList';
+import { HowTo } from '@/components/layout/howto';
 import { HrGuard } from '@/components/layout/HrGuard';
 import { PageHeader } from '@/components/layout/page';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { StatCard } from '@/components/ui/stat-card';
 import { Loaded } from '@/components/ui/state';
@@ -27,9 +29,31 @@ export default function HRDashboardPage() {
   return (
     <HrGuard>
       <PageHeader
-        title="HR dashboard"
-        description="Attendance, training compliance, and the follow-ups that need a decision today."
+        title="HR home"
+        description="Start with today’s follow-ups. Use Trainings to assign, schedule, or complete a course."
       />
+      <HowTo
+        title="Common HR jobs"
+        steps={[
+          'Open Trainings, tick the people you need, then Set dates, Mark complete, or Remove.',
+          'To put a course on someone, tap Assign a course on the Trainings page.',
+          'Create a feedback form in More, then attach it when you add or edit a course.',
+        ]}
+      />
+      <div className="grid grid-cols-2 gap-3">
+        <Button render={<Link href="/hr/training/selections" />} nativeButton={false}>
+          Employee trainings
+        </Button>
+        <Button render={<Link href="/hr/employees" />} nativeButton={false} variant="outline">
+          People
+        </Button>
+        <Button render={<Link href="/hr/training" />} nativeButton={false} variant="outline">
+          Course list
+        </Button>
+        <Button render={<Link href="/hr/feedback" />} nativeButton={false} variant="outline">
+          Feedback forms
+        </Button>
+      </div>
       <Loaded query={dashboard} rows={4}>
         {(data) => (
           <>
@@ -45,7 +69,6 @@ export default function HRDashboardPage() {
                 value={`${data.training.compliance_rate}%`}
                 note={`${data.training.compliant_employees} of ${data.training.total_employees} finished ${data.required_days} days`}
               />
-              <StatCard label="Leave waiting" value={String(data.leave.pending)} color="text-warning" />
             </div>
 
             <section className="flex flex-col gap-3">
@@ -150,15 +173,6 @@ export default function HRDashboardPage() {
                   bars={[
                     { key: 'selected', name: 'Selected', color: 'var(--primary)' },
                     { key: 'completed', name: 'Completed', color: 'var(--success)' },
-                  ]}
-                />
-              </ChartCard>
-              <ChartCard title="Leave requests" note="Pending requests still need a decision.">
-                <DonutChart
-                  data={[
-                    { name: 'Pending', value: data.leave.pending, color: 'var(--warning)' },
-                    { name: 'Approved', value: data.leave.approved, color: 'var(--success)' },
-                    { name: 'Rejected', value: data.leave.rejected, color: 'var(--destructive)' },
                   ]}
                 />
               </ChartCard>

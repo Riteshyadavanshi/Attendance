@@ -11,7 +11,6 @@ from app.api.v1 import (
     feedback,
     feedback_forms,
     hr_dashboard,
-    leave,
     notifications,
     office_locations,
     organizations,
@@ -30,7 +29,6 @@ api_router.include_router(attendance_rules.router, prefix="/attendance-rules", t
 api_router.include_router(office_locations.router, prefix="/office-locations", tags=["geofencing"])
 api_router.include_router(attendance.router, prefix="/attendance", tags=["attendance"])
 api_router.include_router(hr_dashboard.router, prefix="/hr/dashboard", tags=["hr-dashboard"])
-api_router.include_router(leave.router, prefix="/leave", tags=["leave"])
 api_router.include_router(training.router, prefix="/trainings", tags=["training"])
 api_router.include_router(
     training_analytics.router, prefix="/training-analytics", tags=["training-analytics"]

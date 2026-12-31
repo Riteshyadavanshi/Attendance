@@ -105,17 +105,28 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
 }
 
 /** Downloads a report. A plain link cannot send the access token. */
-export async function downloadFile(path: string): Promise<void> {
+export async function downloadFile(path: string, fallbackName = 'report.csv'): Promise<void> {
   const response = await send(path, {});
   const name = /filename="?([^";]+)"?/.exec(response.headers.get('Content-Disposition') ?? '')?.[1];
-  saveBlob(await response.blob(), name ?? 'report.csv');
+  saveBlob(await response.blob(), name ?? fallbackName);
+}
+
+export function uniqueDownloadName(filename: string): string {
+  const now = new Date();
+  const pad = (value: number) => String(value).padStart(2, '0');
+  const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+  const nonce = Math.random().toString(36).slice(2).padEnd(4, '0').slice(0, 4);
+  const dot = filename.lastIndexOf('.');
+  const base = (dot > 0 ? filename.slice(0, dot) : filename) || 'download';
+  const ext = dot > 0 ? filename.slice(dot) : '';
+  return `${base}-${stamp}-${nonce}${ext}`;
 }
 
 export function saveBlob(blob: Blob, name: string): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = name;
+  link.download = uniqueDownloadName(name);
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
@@ -377,6 +388,7 @@ export type FeedbackQuestion = {
   label: string;
   required: boolean;
   options?: string[];
+  section?: string | null;
 };
 
 export type FeedbackFormRecord = {
@@ -385,9 +397,23 @@ export type FeedbackFormRecord = {
   description: string | null;
   questions: FeedbackQuestion[];
   is_active: boolean;
+  is_default?: boolean;
   response_count: number;
   created_at: string | null;
   already_submitted?: boolean;
+};
+
+export type FeedbackFormPacket = FeedbackFormRecord & {
+  enrollment_id?: string;
+  training_title?: string;
+  location?: string | null;
+  duration_days?: number | null;
+  start_date?: string | null;
+  end_date?: string | null;
+  employee_code?: string | null;
+  employee_name?: string | null;
+  organization_name?: string | null;
+  answers?: Record<string, string | number>;
 };
 
 export type FeedbackFormPage = {
@@ -472,17 +498,6 @@ export const feedbackFormsApi = {
     apiRequest<void>(`/feedback-forms/${id}/dismiss-popup`, { method: 'POST' }),
 };
 
-export type LeaveRecord = {
-  id: string;
-  employee_name: string;
-  sap_id: string;
-  leave_type: string;
-  start_date: string;
-  end_date: string;
-  status: string;
-  reason: string | null;
-};
-
 export type HrDashboard = {
   date: string;
   cycle_year: string;
@@ -513,19 +528,10 @@ export type HrDashboard = {
     popularity: { title: string; selected: number; completed: number }[];
   };
   days_distribution: { days: string; employees: number }[];
-  leave: { pending: number; approved: number; rejected: number };
   late_leaders: { name: string; sap_id: string; late_days: number }[];
   decisions: { priority: 'high' | 'medium' | 'low'; title: string; detail: string; href: string }[];
 };
 
 export const hrDashboardApi = {
   get: () => apiRequest<HrDashboard>('/hr/dashboard'),
-};
-
-export const leaveApi = {
-  list: () => apiRequest<LeaveRecord[]>('/leave'),
-  apply: (payload: { leave_type: string; start_date: string; end_date: string; reason: string }) =>
-    apiRequest<{ id: string }>('/leave', { method: 'POST', body: payload }),
-  decide: (id: string, status: 'approved' | 'rejected') =>
-    apiRequest<{ id: string }>(`/leave/${id}?status=${status}`, { method: 'PATCH' }),
 };

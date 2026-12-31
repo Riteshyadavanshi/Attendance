@@ -8,6 +8,7 @@ import { HrGuard } from '@/components/layout/HrGuard';
 import { PageHeader } from '@/components/layout/page';
 import { CadreZoneFilters } from '@/components/training/shared';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
 import { CsvUpload } from '@/components/ui/csv-upload';
 import { DataTable, Pager, TableCell, TableRow } from '@/components/ui/data-table';
 import { Input } from '@/components/ui/input';
@@ -36,15 +37,15 @@ export default function EmployeeListPage() {
   return (
     <HrGuard>
       <PageHeader
-        title="Employees"
-        description="Directory, training progress, and master data import."
+        title="People"
+        description="Find an employee, add a new person, or import a list. Open a card to see their details."
         actions={
           <>
             <Button variant="outline" onClick={() => setImportOpen(true)}>
-              Import CSV
+              Import list
             </Button>
             <Button render={<Link href="/hr/employees/register" />} nativeButton={false}>
-              Register
+              Add person
             </Button>
           </>
         }
@@ -75,29 +76,54 @@ export default function EmployeeListPage() {
             <EmptyState title="No employees match these filters" />
           ) : (
             <>
-              <DataTable head={['SAP ID', 'Name', 'Cadre', 'Zone', 'Account', '']}>
+              <div className="flex flex-col gap-3 md:hidden">
                 {data.items.map((item) => (
-                  <TableRow key={item.id}>
-                    <TableCell className="font-mono">{item.employee_code}</TableCell>
-                    <TableCell>
-                      <p className="font-semibold">{item.full_name}</p>
-                      <p className="text-muted-foreground">{item.email}</p>
-                    </TableCell>
-                    <TableCell>{item.cadre || '—'}</TableCell>
-                    <TableCell>{item.zone || '—'}</TableCell>
-                    <TableCell>
-                      <StatusBadge tone={item.is_activated ? 'success' : 'warning'}>
-                        {item.is_activated ? 'Active' : 'Not activated'}
-                      </StatusBadge>
-                    </TableCell>
-                    <TableCell>
-                      <Button render={<Link href={`/hr/employees/${item.id}`} />} nativeButton={false} variant="link" size="sm">
+                  <Card key={item.id}>
+                    <CardContent className="flex flex-col gap-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="font-semibold">{item.full_name}</p>
+                          <p className="text-sm text-muted-foreground">{item.employee_code}</p>
+                        </div>
+                        <StatusBadge tone={item.is_activated ? 'success' : 'warning'}>
+                          {item.is_activated ? 'Active' : 'Not activated'}
+                        </StatusBadge>
+                      </div>
+                      <p className="text-sm text-muted-foreground">
+                        {item.cadre || 'No cadre'} · {item.zone || 'No zone'}
+                      </p>
+                      <Button render={<Link href={`/hr/employees/${item.id}`} />} nativeButton={false} variant="outline">
                         Open
                       </Button>
-                    </TableCell>
-                  </TableRow>
+                    </CardContent>
+                  </Card>
                 ))}
-              </DataTable>
+              </div>
+              <div className="hidden md:block">
+                <DataTable head={['SAP ID', 'Name', 'Cadre', 'Zone', 'Account', '']}>
+                  {data.items.map((item) => (
+                    <TableRow key={item.id}>
+                      <TableCell className="font-mono">{item.employee_code}</TableCell>
+                      <TableCell>
+                        <p className="font-semibold">{item.full_name}</p>
+                        <p className="text-muted-foreground">{item.email}</p>
+                      </TableCell>
+                      <TableCell>{item.cadre || '—'}</TableCell>
+                      <TableCell>{item.zone || '—'}</TableCell>
+                      <TableCell>
+                        <StatusBadge tone={item.is_activated ? 'success' : 'warning'}>
+                          {item.is_activated ? 'Active' : 'Not activated'}
+                        </StatusBadge>
+                      </TableCell>
+                      <TableCell>
+                        <Button render={<Link href={`/hr/employees/${item.id}`} />} nativeButton={false} variant="link" size="sm">
+                          Open
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </DataTable>
+              </div>
               <Pager page={data.page} limit={data.limit} total={data.total} onPage={setPage} />
             </>
           )

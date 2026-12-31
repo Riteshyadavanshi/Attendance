@@ -34,6 +34,26 @@ async def enroll(client, training_id) -> str:
     return response.json()["data"]["id"]
 
 
+async def submit_default_feedback(client, enrollment: str, *, rating: int = 5, comments: str = "Very useful"):
+    loaded = await client.get(f"/trainings/enrollments/{enrollment}/feedback-form")
+    assert loaded.status_code == 200, loaded.text
+    questions = loaded.json()["data"]["questions"]
+    answers = {}
+    for question in questions:
+        if question["type"] == "rating":
+            answers[question["id"]] = rating
+        elif question["id"] == "q3":
+            answers[question["id"]] = comments
+        elif question["id"] == "signature":
+            answers[question["id"]] = "Asha"
+        else:
+            answers[question["id"]] = comments
+    saved = await client.post(
+        f"/trainings/enrollments/{enrollment}/feedback-form", json={"answers": answers}
+    )
+    assert saved.status_code == 200, saved.text
+
+
 def test_financial_year():
     assert cycle_for(date(2027, 3, 31)) == "2026-2027"
     assert cycle_for(date(2027, 4, 1)) == "2027-2028"
@@ -97,8 +117,13 @@ async def test_complete_flow_to_compliant(hr, asha, outbox):
     assert (progress["completed_days"], progress["compliant"]) == (7, True)
 
     assert (await asha.post(url, json={"rating": 6})).status_code == 422
-    assert (await asha.post(url, json=feedback)).status_code == 200
-    assert (await asha.post(url, json=feedback)).status_code == 409
+    assert (await asha.post(url, json=feedback)).status_code == 403
+    await submit_default_feedback(asha, enrollment, rating=5, comments="Very useful")
+    again_form = await asha.post(
+        f"/trainings/enrollments/{enrollment}/feedback-form",
+        json={"answers": {"b_overall": 5, "q3": "Very useful"}},
+    )
+    assert again_form.status_code in {403, 409}
 
     data = (await hr.get("/training-analytics/summary")).json()["data"]
     assert data["total_employees"] == 3
@@ -183,9 +208,7 @@ async def test_batch_completion_sheet(hr, asha, login):
 async def test_exports(hr, asha, report):
     enrollment = await enroll(asha, await add_training(hr, title="=cmd()"))
     await hr.post("/trainings/enrollments/complete", json={"ids": [enrollment]})
-    await asha.post(
-        f"/trainings/enrollments/{enrollment}/feedback", json={"rating": 4, "comments": "@SUM(A1)"}
-    )
+    await submit_default_feedback(asha, enrollment, rating=4, comments="@SUM(A1)")
     response = await hr.get(f"/training-analytics/export/{report}")
     assert response.status_code == 200
     assert "EMP001" in response.text
@@ -234,12 +257,73 @@ async def test_multiple_offices(hr, asha):
         assert (await GeofenceService().validate(db, org_id, 18.5201, 73.8501)).name == "Pune"
 
 
-async def test_leave_is_scoped_and_validated(hr, asha, login):
-    body = {"leave_type": "casual", "start_date": "2026-12-30", "end_date": "2026-12-29", "reason": "x"}
-    assert (await asha.post("/leave", json=body)).status_code == 400
-    leave = await asha.post("/leave", json={**body, "end_date": "2026-12-31"})
-    leave_id = leave.json()["data"]["id"]
-    other = await login("hr2@example.com")
-    assert (await other.patch(f"/leave/{leave_id}?status=approved")).status_code == 404
-    assert (await hr.patch(f"/leave/{leave_id}?status=approved")).status_code == 200
-    assert (await hr.get("/leave")).json()["data"][0]["employee_name"] == "Asha"
+async def test_hr_can_assign_and_remove_training(hr, asha):
+    training_id = await add_training(hr, title="Assign Me")
+    employee_id = (await asha.get("/employees/me")).json()["data"]["id"]
+    assigned = await hr.post(
+        "/trainings/enrollments/assign",
+        json={"employee_id": employee_id, "training_id": training_id},
+    )
+    assert assigned.status_code == 200, assigned.text
+    enrollment_id = assigned.json()["data"]["id"]
+    mine = (await asha.get("/trainings/my")).json()["data"]["items"]
+    assert any(item["id"] == enrollment_id for item in mine)
+    removed = await hr.post(
+        "/trainings/enrollments/cancel",
+        json={"ids": [enrollment_id], "reason": "Assigned the wrong course"},
+    )
+    assert removed.status_code == 200
+    mine = (await asha.get("/trainings/my")).json()["data"]["items"]
+    assert any(item["id"] == enrollment_id and item["status"] == "Cancelled" for item in mine)
+
+
+async def test_training_feedback_uses_attached_form(hr, asha):
+    form = await hr.post(
+        "/feedback-forms",
+        json={
+            "title": "Course feedback",
+            "questions": [
+                {"id": "q1", "label": "How useful was this training?", "type": "rating", "required": True},
+                {"id": "q2", "label": "Comments", "type": "text", "required": False},
+            ],
+        },
+    )
+    assert form.status_code == 200, form.text
+    form_id = form.json()["data"]["id"]
+    training_id = await add_training(hr, title="Form Course", days=2, feedback_form_id=form_id)
+    enrollment = await enroll(asha, training_id)
+    await hr.post("/trainings/enrollments/complete", json={"ids": [enrollment]})
+    blocked = await asha.post(
+        f"/trainings/enrollments/{enrollment}/feedback",
+        json={"rating": 5, "comments": "skip the form"},
+    )
+    assert blocked.status_code == 403
+    loaded = await asha.get(f"/trainings/enrollments/{enrollment}/feedback-form")
+    assert loaded.status_code == 200
+    saved = await asha.post(
+        f"/trainings/enrollments/{enrollment}/feedback-form",
+        json={"answers": {"q1": 4, "q2": "Useful"}},
+    )
+    assert saved.status_code == 200, saved.text
+    mine = (await asha.get("/trainings/my")).json()["data"]["items"]
+    item = next(row for row in mine if row["id"] == enrollment)
+    assert item["feedback"]["rating"] == 4
+    assert item["feedback"]["comments"] == "Useful"
+
+
+async def test_default_training_feedback_form_is_attached(hr, asha):
+    forms = (await hr.get("/feedback-forms")).json()["data"]["items"]
+    default = next(form for form in forms if form["is_default"])
+    assert default["title"] == "Training Feedback Form"
+    assert any(q["id"] == "b_overall" for q in default["questions"])
+    training_id = await add_training(hr, title="Default Form Course")
+    catalog = (await hr.get("/trainings")).json()["data"]
+    attached = next(item for item in catalog if item["id"] == training_id)
+    assert attached["feedback_form_id"] == default["id"]
+    enrollment = await enroll(asha, training_id)
+    await hr.post("/trainings/enrollments/complete", json={"ids": [enrollment]})
+    packet = (await asha.get(f"/trainings/enrollments/{enrollment}/feedback-form")).json()["data"]
+    assert packet["employee_code"] == "EMP001"
+    assert packet["training_title"] == "Default Form Course"
+    blocked = await hr.delete(f"/feedback-forms/{default['id']}")
+    assert blocked.status_code == 403

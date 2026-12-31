@@ -279,8 +279,13 @@ class Training(Base):
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="Active")
     trainer_name: Mapped[str | None] = mapped_column(String(255))
     materials_url: Mapped[str | None] = mapped_column(String(500))
+    feedback_form_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("feedback_forms.id")
+    )
     created_by: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    feedback_form: Mapped["FeedbackForm | None"] = relationship()
 
 
 class TrainingSession(Base):
@@ -467,6 +472,7 @@ class FeedbackForm(Base, TimestampMixin):
     description: Mapped[str | None] = mapped_column(Text)
     questions: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    is_default: Mapped[bool] = mapped_column(Boolean, default=False)
     created_by_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("users.id")
     )
@@ -476,7 +482,15 @@ class FeedbackForm(Base, TimestampMixin):
 
 class FeedbackFormSubmission(Base):
     __tablename__ = "feedback_form_submissions"
-    __table_args__ = (UniqueConstraint("form_id", "employee_id"),)
+    __table_args__ = (
+        Index(
+            "uq_feedback_form_submissions_enrollment",
+            "enrollment_id",
+            unique=True,
+            postgresql_where=text("enrollment_id IS NOT NULL"),
+            sqlite_where=text("enrollment_id IS NOT NULL"),
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
     form_id: Mapped[uuid.UUID] = mapped_column(
@@ -485,11 +499,15 @@ class FeedbackFormSubmission(Base):
     employee_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("employees.id"), nullable=False, index=True
     )
+    enrollment_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("employee_trainings.id"), index=True
+    )
     answers: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     form: Mapped["FeedbackForm"] = relationship(back_populates="submissions")
     employee: Mapped["Employee"] = relationship()
+    enrollment: Mapped["TrainingEnrollment | None"] = relationship()
 
 
 class FeedbackFormEmployeeState(Base):

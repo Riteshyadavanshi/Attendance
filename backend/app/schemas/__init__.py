@@ -241,6 +241,7 @@ class FeedbackQuestionDef(BaseModel):
     label: str
     required: bool = True
     options: list[str] | None = None
+    section: str | None = None
 
 
 class FeedbackFormCreate(BaseModel):
@@ -266,6 +267,7 @@ class FeedbackFormOut(BaseModel):
     description: str | None
     questions: list
     is_active: bool
+    is_default: bool = False
     response_count: int = 0
     created_at: str | None = None
 

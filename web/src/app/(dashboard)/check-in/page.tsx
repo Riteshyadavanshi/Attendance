@@ -6,7 +6,7 @@ export default function CheckInPage() {
     <>
       <PageHeader
         title="Check in"
-        description="Verify your face and confirm you are inside any active office."
+        description="Follow the three steps below. You must be at the office."
       />
       <CheckInPanel mode="in" />
     </>

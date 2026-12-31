@@ -17,6 +17,9 @@ from app.models import (
     AttendanceRule,
     AuditLog,
     Employee,
+    FeedbackForm,
+    FeedbackFormSubmission,
+    Organization,
     Training,
     TrainingEnrollment,
     TrainingFeedback,
@@ -179,7 +182,7 @@ class TrainingService:
         result = await db.execute(
             select(TrainingEnrollment)
             .options(
-                selectinload(TrainingEnrollment.training),
+                selectinload(TrainingEnrollment.training).selectinload(Training.feedback_form),
                 selectinload(TrainingEnrollment.feedback),
             )
             .where(TrainingEnrollment.employee_id == employee_id)
@@ -218,7 +221,10 @@ class TrainingService:
     ) -> None:
         enrollment = await db.scalar(
             select(TrainingEnrollment)
-            .options(selectinload(TrainingEnrollment.feedback))
+            .options(
+                selectinload(TrainingEnrollment.training),
+                selectinload(TrainingEnrollment.feedback),
+            )
             .where(
                 TrainingEnrollment.id == enrollment_id,
                 TrainingEnrollment.employee_id == employee_id,
@@ -228,6 +234,8 @@ class TrainingService:
             raise NotFoundError("Training record")
         if enrollment.status != "Completed":
             raise ForbiddenError("Feedback opens after HR marks the training as completed.")
+        if enrollment.training.feedback_form_id:
+            raise ForbiddenError("Fill the feedback form attached to this training.")
         if enrollment.feedback:
             raise ConflictError("You have already submitted feedback for this training.")
         db.add(
@@ -235,6 +243,149 @@ class TrainingService:
                 enrollment_id=enrollment_id,
                 rating=rating,
                 comments=(comments or "").strip() or None,
+            )
+        )
+        try:
+            await db.flush()
+        except IntegrityError:
+            raise ConflictError(
+                "You have already submitted feedback for this training."
+            ) from None
+
+    async def get_feedback_form(
+        self, db: AsyncSession, employee_id: UUID, enrollment_id: UUID
+    ) -> tuple[TrainingEnrollment, FeedbackForm]:
+        enrollment = await db.scalar(
+            select(TrainingEnrollment)
+            .options(
+                selectinload(TrainingEnrollment.training).selectinload(Training.feedback_form),
+                selectinload(TrainingEnrollment.employee),
+                selectinload(TrainingEnrollment.feedback),
+            )
+            .where(
+                TrainingEnrollment.id == enrollment_id,
+                TrainingEnrollment.employee_id == employee_id,
+            )
+        )
+        if not enrollment:
+            raise NotFoundError("Training record")
+        if enrollment.status != "Completed":
+            raise ForbiddenError("Feedback opens after HR marks the training as completed.")
+        form = enrollment.training.feedback_form
+        if not form:
+            raise NotFoundError("Feedback form")
+        return enrollment, form
+
+    async def get_feedback_packet(
+        self,
+        db: AsyncSession,
+        enrollment_id: UUID,
+        *,
+        org_id: UUID,
+        employee_id: UUID | None = None,
+        hr: bool = False,
+    ) -> dict:
+        query = (
+            select(TrainingEnrollment)
+            .options(
+                selectinload(TrainingEnrollment.training).selectinload(Training.feedback_form),
+                selectinload(TrainingEnrollment.employee),
+                selectinload(TrainingEnrollment.feedback),
+            )
+            .where(
+                TrainingEnrollment.id == enrollment_id,
+                TrainingEnrollment.organization_id == org_id,
+            )
+        )
+        if not hr:
+            if not employee_id:
+                raise ForbiddenError("Employee profile required")
+            query = query.where(TrainingEnrollment.employee_id == employee_id)
+        enrollment = await db.scalar(query)
+        if not enrollment:
+            raise NotFoundError("Training record")
+        if not hr and enrollment.status != "Completed":
+            raise ForbiddenError("Feedback opens after HR marks the training as completed.")
+        form = enrollment.training.feedback_form
+        if not form:
+            raise NotFoundError("Feedback form")
+
+        submission = await db.scalar(
+            select(FeedbackFormSubmission).where(
+                FeedbackFormSubmission.enrollment_id == enrollment.id
+            )
+        )
+        org = await db.get(Organization, org_id)
+        employee = enrollment.employee
+        training = enrollment.training
+        return {
+            "enrollment_id": str(enrollment.id),
+            "training_title": training.title,
+            "location": training.location,
+            "duration_days": training.duration_days,
+            "start_date": enrollment.start_date.isoformat() if enrollment.start_date else None,
+            "end_date": enrollment.end_date.isoformat() if enrollment.end_date else None,
+            "employee_code": employee.employee_code if employee else None,
+            "employee_name": employee.full_name if employee else None,
+            "organization_name": org.name if org else None,
+            "already_submitted": enrollment.feedback is not None or submission is not None,
+            "answers": submission.answers if submission else {},
+            "id": str(form.id),
+            "title": form.title,
+            "description": form.description,
+            "questions": form.questions,
+            "is_default": bool(form.is_default),
+        }
+
+    async def submit_form_feedback(
+        self,
+        db: AsyncSession,
+        employee_id: UUID,
+        enrollment_id: UUID,
+        answers: dict,
+    ) -> None:
+        enrollment, form = await self.get_feedback_form(db, employee_id, enrollment_id)
+        if enrollment.feedback:
+            raise ConflictError("You have already submitted feedback for this training.")
+
+        for question in form.questions or []:
+            if question.get("required") and answers.get(question["id"]) in (None, ""):
+                raise ForbiddenError(f"Answer required: {question.get('label', question['id'])}")
+
+        rating = 5
+        comments = None
+        preferred_rating = answers.get("b_overall")
+        if isinstance(preferred_rating, (int, float)):
+            rating = max(1, min(5, int(preferred_rating)))
+        else:
+            for question in form.questions or []:
+                value = answers.get(question["id"])
+                if question.get("type") == "rating" and isinstance(value, (int, float)):
+                    rating = max(1, min(5, int(value)))
+                    break
+        preferred_comment = answers.get("q3")
+        if preferred_comment:
+            comments = str(preferred_comment).strip() or None
+        else:
+            for question in form.questions or []:
+                value = answers.get(question["id"])
+                if question.get("type") == "text" and value:
+                    comments = str(value).strip() or None
+                    break
+
+        db.add(
+            FeedbackFormSubmission(
+                form_id=form.id,
+                employee_id=employee_id,
+                enrollment_id=enrollment_id,
+                answers=answers,
+            )
+        )
+        db.add(
+            TrainingFeedback(
+                enrollment_id=enrollment_id,
+                rating=rating,
+                comments=comments,
             )
         )
         try:

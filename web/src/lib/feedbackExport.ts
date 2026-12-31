@@ -1,7 +1,13 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
-import { feedbackFormsApi, type FeedbackFormDashboard, type FeedbackSubmission } from '@/lib/api';
+import {
+  feedbackFormsApi,
+  saveBlob,
+  uniqueDownloadName,
+  type FeedbackFormDashboard,
+  type FeedbackSubmission,
+} from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 
 function sanitizeFilename(name: string) {
@@ -44,12 +50,7 @@ export function exportFeedbackCsv(
   ]);
   const csv = [headers, ...rows].map((row) => row.map((c) => escapeCsv(c)).join(',')).join('\n');
   const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `${sanitizeFilename(dashboard.title)}-responses.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
+  saveBlob(blob, `${sanitizeFilename(dashboard.title)}-responses.csv`);
 }
 
 export function exportFeedbackPdf(
@@ -126,5 +127,5 @@ export function exportFeedbackPdf(
     }, {}),
   });
 
-  doc.save(`${sanitizeFilename(dashboard.title)}-responses.pdf`);
+  doc.save(uniqueDownloadName(`${sanitizeFilename(dashboard.title)}-responses.pdf`));
 }

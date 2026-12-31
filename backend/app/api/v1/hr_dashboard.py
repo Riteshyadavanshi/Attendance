@@ -15,5 +15,5 @@ async def dashboard(
     db: DbSession,
     user: Annotated[CurrentUser, Depends(require_roles(*HR_ROLES))],
 ):
-    """Attendance, training, leave and the follow-ups HR should act on."""
+    """Attendance, training and the follow-ups HR should act on."""
     return APIResponse(data=await hr_dashboard(db, user.organization_id))

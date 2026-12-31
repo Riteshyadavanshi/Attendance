@@ -4,6 +4,7 @@ import { CheckCircle2, XCircle } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
+import { HowTo } from '@/components/layout/howto';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Modal } from '@/components/ui/modal';
@@ -129,6 +130,13 @@ export function CheckInPanel({ mode }: { mode: 'in' | 'out' }) {
 
   return (
     <>
+      <HowTo
+        steps={[
+          'Allow camera and location when the phone asks.',
+          'Look at the camera and tap Capture face.',
+          mode === 'in' ? 'Tap Confirm check in.' : 'Tap Confirm check out.',
+        ]}
+      />
       <Modal
         open={!!result}
         onClose={closeResult}
@@ -149,7 +157,7 @@ export function CheckInPanel({ mode }: { mode: 'in' | 'out' }) {
 
       <Card>
         <CardContent className="flex flex-col gap-4">
-        <div className="overflow-hidden rounded-xl bg-foreground">
+        <div className="overflow-hidden rounded-lg bg-foreground">
           {preview ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img

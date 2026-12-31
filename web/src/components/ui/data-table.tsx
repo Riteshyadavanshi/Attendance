@@ -24,7 +24,7 @@ export function DataTable({
   children: React.ReactNode;
 }) {
   return (
-    <div className="overflow-hidden rounded-xl ring-1 ring-foreground/10">
+    <div className="overflow-x-auto rounded-lg bg-card ring-1 ring-foreground/10">
       <Table>
         <TableHeader>
           <TableRow>

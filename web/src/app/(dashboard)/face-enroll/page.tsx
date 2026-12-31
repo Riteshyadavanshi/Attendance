@@ -88,8 +88,8 @@ export default function FaceEnrollPage() {
   return (
     <>
       <PageHeader
-        title="Face enrollment"
-        description="Confirm your details, then capture five angles for verification."
+        title="Face setup"
+        description="Do this once. After it is done, check-in can confirm it is you."
       />
 
       <Card>
@@ -110,7 +110,7 @@ export default function FaceEnrollPage() {
           <p className="text-sm text-muted-foreground">{current.hint}</p>
         </div>
 
-        <div className="overflow-hidden rounded-xl border border-border bg-foreground">
+        <div className="overflow-hidden rounded-lg border border-border bg-foreground">
           {preview ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img

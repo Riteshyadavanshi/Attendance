@@ -11,7 +11,6 @@ from app.models import (
     AttendanceRecord,
     AttendanceRule,
     Employee,
-    LeaveRequest,
     TrainingEnrollment,
     TrainingFeedback,
     User,
@@ -106,16 +105,6 @@ async def hr_dashboard(db: AsyncSession, org_id: UUID) -> dict:
         "late": sum(1 for row in today_records if row.status == "late"),
         "half_day": sum(1 for row in today_records if row.status == "half_day"),
     }
-
-    leave_rows = (
-        await db.execute(
-            select(LeaveRequest.status, func.count(LeaveRequest.id))
-            .where(LeaveRequest.organization_id == org_id)
-            .group_by(LeaveRequest.status)
-        )
-    ).all()
-    leave = {status: int(count) for status, count in leave_rows}
-    pending_leave = leave.get("pending", 0)
 
     training = await analytics(db, org_id, cycle, None, None)
     credited = await compliance_rows(db, org_id, cycle)
@@ -231,15 +220,6 @@ async def hr_dashboard(db: AsyncSession, org_id: UUID) -> dict:
                 "/hr/training/selections",
             )
         )
-    if pending_leave:
-        decisions.append(
-            _decision(
-                "medium",
-                f"{pending_leave} leave requests waiting",
-                "Approve or reject them so attendance planning stays current.",
-                "/hr/leave",
-            )
-        )
     if unactivated:
         decisions.append(
             _decision(
@@ -278,11 +258,6 @@ async def hr_dashboard(db: AsyncSession, org_id: UUID) -> dict:
         "attendance_trend": trend,
         "training": training,
         "days_distribution": distribution,
-        "leave": {
-            "pending": pending_leave,
-            "approved": leave.get("approved", 0),
-            "rejected": leave.get("rejected", 0),
-        },
         "open_selections": open_selections,
         "unscheduled": unscheduled,
         "unactivated": unactivated,

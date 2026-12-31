@@ -22,6 +22,7 @@ import {
   exportFeedbackPdf,
   fetchAllFeedbackResponses,
 } from '@/lib/feedbackExport';
+import { downloadFeedbackFormPdf } from '@/lib/trainingFeedbackPdf';
 import {
   feedbackFormsApi,
   type FeedbackFormDashboard,
@@ -258,11 +259,23 @@ export default function FeedbackDetailPage() {
                   <Button
                     variant="outline"
                     size="sm"
+                    onClick={() => {
+                      if (!form) return;
+                      downloadFeedbackFormPdf(form);
+                      toast.success('Feedback form PDF downloaded.');
+                    }}
+                  >
+                    <FileDown className="h-4 w-4" />
+                    Form PDF
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
                     onClick={() => runExport('pdf')}
                     disabled={exporting !== null || dashboard.total_responses === 0}
                   >
                     <FileDown className="h-4 w-4" />
-                    {exporting === 'pdf' ? 'Exporting…' : 'PDF'}
+                    {exporting === 'pdf' ? 'Exporting…' : 'Results PDF'}
                   </Button>
                   {form && (
                     <label className="flex items-center gap-2 text-sm text-muted-foreground">
