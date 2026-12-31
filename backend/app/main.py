@@ -1,3 +1,5 @@
+import asyncio
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -8,22 +10,23 @@ from app.api.v1.router import api_router
 from app.core.config import get_settings
 from app.core.database import AsyncSessionLocal
 from app.core.exceptions import AppHTTPException
+from app.core.migrate import upgrade_database
 from app.services.default_feedback_form import ensure_default_forms_for_all_orgs
 
 settings = get_settings()
+logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     if settings.app_env != "test":
-        try:
-            async with AsyncSessionLocal() as db:
-                await ensure_default_forms_for_all_orgs(db)
-                await db.commit()
-        except Exception:
-            # Local databases created before the latest migration still start;
-            # the next request that needs the default form will retry.
-            pass
+        # Deploy only updates code. Apply schema changes here so Render does not
+        # need a manual alembic command after every push.
+        await asyncio.to_thread(upgrade_database)
+        async with AsyncSessionLocal() as db:
+            await ensure_default_forms_for_all_orgs(db)
+            await db.commit()
+        logger.info("Database is up to date and the default feedback form is ready.")
     yield
 
 
